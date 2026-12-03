@@ -9,14 +9,14 @@ function fakeDb(responses) {
   } };
 }
 
-test('reports critical at exactly the boundary ratio, same threshold as the Cloud check', async () => {
+test('a high ratio is capped at warning, never critical, same as the Cloud check', async () => {
   const db = fakeDb([
     ['FROM customfield', [{ cnt: 4000 }]],
     ['FROM issuetype', [{ cnt: 12 }]],
     ['FROM cwd_user', [{ cnt: 800 }]],
   ]);
   const finding = await customFieldVolume({ db });
-  assert.equal(finding.severity, 'critical');
+  assert.equal(finding.severity, 'warning');
   assert.equal(finding.value.ratio, 5);
 });
 

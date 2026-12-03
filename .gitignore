@@ -133,3 +133,6 @@ dist
 
 # Replit debugger
 .breakpoints
+
+# Customer usage exports (Atlassian Administration → Usage) and other CSVs: they contain account IDs.
+*.csv

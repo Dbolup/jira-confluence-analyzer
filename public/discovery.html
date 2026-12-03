@@ -40,6 +40,7 @@
         .step-dot.done { color: #666; }
 
         .wizard-step { display: none; max-width: 700px; }
+        #wizard-step-3 { max-width: none; } /* the report needs ~842px; report.js shrinks it to fit narrower windows */
         .wizard-step.active { display: block; }
         .wizard-actions { display: flex; gap: 1rem; margin-top: 1.5rem; }
 
@@ -50,6 +51,12 @@
         .divider { text-align: center; font-size: 0.7rem; color: #999; margin: 1.5rem 0; text-transform: uppercase; letter-spacing: 0.5px; }
         .hint { font-size: 0.8rem; color: #666; margin-top: -0.6rem; margin-bottom: 1.2rem; }
         .hint a { color: #000; }
+        /* Usage-based pricing panel (Run step) */
+        .ubp { border: 1px solid var(--border); padding: 1rem 1.2rem; margin: 0.5rem 0 1.5rem; }
+        .ubp summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+        .ubp[open] summary { margin-bottom: 1rem; }
+        .ubp .status { font-size: 0.8rem; margin: -0.6rem 0 1rem; color: #666; }
+        .ubp .status.ok { color: #1a7f37; } .ubp .status.err { color: #b3352c; }
         .back-link { font-size: 0.8rem; color: #666; cursor: pointer; text-decoration: underline; display: inline-block; margin-top: 1rem; }
 
         /* Data Center guide */
@@ -59,49 +66,15 @@
         .dc-guide .code-snippet { background: #fafafa; border: 1px solid var(--border); padding: 0.8rem; margin: 0.6rem 0; font-family: monospace; font-size: 0.8rem; display: block; }
         .dc-guide .note { margin-top: 1rem; font-size: 0.8rem; color: #666; border-left: 2px solid var(--fg); padding-left: 1rem; }
 
-        /* Findings / report (Phase 2/3) */
-        .category-heading { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #666; margin: 2rem 0 0.75rem; }
-        .category-heading:first-child { margin-top: 0; }
-        .finding { border: 1px solid var(--border); padding: 1.2rem 1.5rem; margin-bottom: 1rem; max-width: 800px; }
-        .finding-head { display: flex; align-items: center; gap: 0.6rem; }
-        .finding-title { font-weight: 600; font-size: 0.95rem; }
-        .badge { display: inline-block; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; padding: 0.2rem 0.5rem; border-radius: 3px; }
-        .badge-info { background: #e5e5e5; color: #333; }
-        .badge-warning { background: #fef3c7; color: #92400e; }
-        .badge-critical { background: #fee2e2; color: #991b1b; }
-        .badge-unavailable { background: #f1f5f9; color: #64748b; }
-        .finding-summary { margin: 0.6rem 0; font-family: monospace; font-size: 0.85rem; }
-        .finding-explanation { font-size: 0.85rem; color: #555; margin-top: 0.4rem; line-height: 1.5; }
-        .finding-recommendation { font-size: 0.85rem; color: #000; margin-top: 0.6rem; font-weight: 600; }
-        .finding-error { font-size: 0.8rem; color: #991b1b; margin-top: 0.6rem; }
-
-        .report-header { margin-bottom: 2rem; border-bottom: 2px solid var(--fg); padding-bottom: 1.5rem; max-width: 800px; }
-        .report-brand { font-size: 0.75rem; font-weight: 700; letter-spacing: 2px; color: #666; }
-        .report-header h2 { font-size: 1.4rem; font-weight: 600; margin: 0.3rem 0 1rem; }
-        .report-meta { font-size: 0.85rem; color: #444; display: flex; gap: 2rem; flex-wrap: wrap; }
-        .report-section { max-width: 800px; margin-bottom: 2.5rem; }
-        .report-section h3 { font-size: 1.1rem; font-weight: 600; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
-        .concern-row { border-left: 3px solid #64748b; padding: 0.7rem 1rem; margin-bottom: 0.7rem; background: #fafafa; font-size: 0.88rem; }
-        .concern-row.severity-critical { border-left-color: #991b1b; }
-        .concern-row.severity-warning { border-left-color: #92400e; }
-        .concern-rec { margin-top: 0.4rem; font-weight: 600; }
-        .no-concerns { color: #666; font-size: 0.9rem; }
-        .report-actions { max-width: 800px; margin-top: 1.5rem; }
-        .stats-table { width: 100%; max-width: 500px; border-collapse: collapse; font-size: 0.85rem; }
-        .stats-table th, .stats-table td { padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); text-align: left; }
-        .stats-table th { font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px; color: #666; background: #fafafa; }
-        .stats-table td:first-child { font-weight: 600; background: #fafafa; }
-        .stats-table td:last-child { font-family: monospace; }
-        .finding-details { margin-top: 1rem; }
-        .finding-details h4 { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #666; margin: 1.2rem 0 0.5rem; }
-        .details-table { max-width: 100%; }
-        .table-note { font-size: 0.8rem; color: #666; margin-top: 0.4rem; font-style: italic; }
+        /* Report: the branded A4 pages carry their own stylesheet (REPORT_CSS in public/js/report.js). */
+        #findings-area { max-width: 100%; overflow-x: auto; }
+        .report-actions { max-width: 842px; margin: 1.5rem auto 0; }
 
         @media print {
             .sidebar, .step-indicator, .wizard-actions, .report-actions, .no-print { display: none !important; }
             body { display: block; height: auto; overflow: visible; }
             .main-content { padding: 0; overflow: visible; }
-            .finding, .concern-row, .stats-table tr { break-inside: avoid; }
+            .adr-page { break-after: page; box-shadow: none; }
         }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -221,6 +194,45 @@
             <h2>Run Discovery</h2>
             <label>Prepared For</label>
             <input id="prepared-for" placeholder="Customer / prospect name (optional)">
+            <label>Alluvium Contact (shown on the report's last page)</label>
+            <input id="contact-name" placeholder="Contact name (optional)">
+            <input id="contact-email" type="email" placeholder="Contact email (optional) — adds a “Book a scoping session” button">
+
+            <details class="ubp" id="ubp-panel">
+                <summary>Usage-based pricing: “Their bill today” (Cloud, optional)</summary>
+                <p class="hint" style="margin-top:0">In the customer's <strong>Atlassian Administration → Usage → Meters</strong>, export <em>Automation steps</em> and <em>Rovo credits</em> (Export data; the CSV arrives by email). Add either or both, in any order: each file is recognised by its columns. The files are read here in the browser; only a summary is sent. Assets objects are read from the site directly.</p>
+                <label>Usage export 1 (.csv)</label>
+                <input type="file" id="ubp-file-1" accept=".csv,text/csv" onchange="loadUsageFile(this, 'ubp-status-1')">
+                <p class="status" id="ubp-status-1"></p>
+                <label>Usage export 2 (.csv)</label>
+                <input type="file" id="ubp-file-2" accept=".csv,text/csv" onchange="loadUsageFile(this, 'ubp-status-2')">
+                <p class="status" id="ubp-status-2"></p>
+                <div class="row">
+                    <div class="col"><label>Plan</label>
+                        <select id="ubp-plan" onchange="fillAllowances()">
+                            <option value="">Not set</option><option value="free">Free</option><option value="standard">Standard</option><option value="premium">Premium</option><option value="enterprise">Enterprise</option>
+                        </select></div>
+                    <div class="col"><label>Licensed users</label><input id="ubp-users" type="number" min="1" placeholder="e.g. 71" oninput="fillAllowances()"></div>
+                </div>
+                <div class="checkbox-row" style="margin:-0.4rem 0 0.6rem"><input type="checkbox" id="ubp-collection" onchange="fillAllowances()"><label for="ubp-collection" style="margin:0; text-transform:none; letter-spacing:0; font-size:0.85rem">Includes a Teamwork or Service Collection (10× Rovo credits)</label></div>
+                <p class="hint" style="margin-top:0">Fills the allowances below, which you can still edit. Allowances are pooled across all product subscriptions: if the organisation has several, add their users or use the figures on its Usage page.</p>
+                <div class="row">
+                    <div class="col"><label>Automation allowance (steps / month)</label><input id="ubp-allow-steps" type="number" min="0" placeholder="From the Usage page"></div>
+                    <div class="col"><label>Rovo allowance (credits / month)</label><input id="ubp-allow-credits" type="number" min="0" placeholder="From the Usage page"></div>
+                </div>
+                <div class="row">
+                    <div class="col"><label>Assets plan (object allowance)</label>
+                        <select id="ubp-assets-plan" onchange="document.getElementById('ubp-allow-objects').value = this.value || ''">
+                            <option value="">Not set</option><option value="5000">Standard (5,000)</option><option value="50000">Premium (50,000)</option><option value="500000">Enterprise (500,000)</option>
+                        </select></div>
+                    <div class="col"><label>Assets allowance (objects)</label><input id="ubp-allow-objects" type="number" min="0" placeholder="Pooled across the org"></div>
+                </div>
+                <div class="row">
+                    <div class="col"><label>$ per 1,000 extra steps</label><input id="ubp-price-steps" type="number" step="0.01" min="0" value="0.50"></div>
+                    <div class="col"><label>$ per extra credit</label><input id="ubp-price-credits" type="number" step="0.001" min="0" value="0.01"></div>
+                    <div class="col"><label>$ per extra object / month</label><input id="ubp-price-objects" type="number" step="0.001" min="0" value="0.02"></div>
+                </div>
+            </details>
             <div class="wizard-actions">
                 <button class="btn btn-ghost" onclick="goToStep(1)">← Back</button>
                 <button class="btn" id="run-btn" onclick="runDiscovery()">Run Discovery</button>
@@ -238,8 +250,11 @@
         // below calls render()/downloadPDF() as bare identifiers (including from onclick="..."
         // attributes in the HTML render() generates), which only resolve via the global object.
         import { render, downloadPDF } from '/js/report.js';
+        import { summariseUsageExport, allowancesFor } from '/js/usageExports.js';
         window.render = render;
         window.downloadPDF = downloadPDF;
+        window.summariseUsageExport = summariseUsageExport;
+        window.allowancesFor = allowancesFor;
     </script>
     <script>
         function toggleMenu(id) { const el = document.getElementById(id); const icon = document.getElementById(id.split('-')[0] + '-icon'); if(el.classList.contains('open')) { el.classList.remove('open'); icon.innerText = '+'; } else { el.classList.add('open'); icon.innerText = '-'; } }
@@ -379,11 +394,57 @@
         // <script type="module"> bootstrap above this script tag, which puts them on window
         // since this script (and the onclick="downloadPDF()" this page's own generated report
         // HTML uses) isn't a module and can only see globals.
+        // Usage exports are summarised in the browser (usageExports.js); only the summaries are sent.
+        // Keyed by detected kind, so either file can go in either slot.
+        const usageSummaries = { automation: null, rovo: null };
+
+        async function loadUsageFile(input, statusId) {
+            const status = document.getElementById(statusId);
+            status.className = 'status'; status.textContent = '';
+            const file = input.files && input.files[0];
+            if (!file) return;
+            status.textContent = 'Reading…';
+            try {
+                const summary = window.summariseUsageExport(await file.text());
+                usageSummaries[summary.kind] = summary;
+                const range = summary.from ? `${new Date(summary.from).toLocaleDateString()} – ${new Date(summary.to).toLocaleDateString()}` : 'no dated rows';
+                status.className = 'status ok';
+                status.textContent = summary.kind === 'automation'
+                    ? `✓ Automation steps: ${summary.steps.toLocaleString()} steps, ${summary.ruleCount} rules, ${range}`
+                    : `✓ Rovo credits: ${summary.credits.toLocaleString()} credits, ${summary.users} users, ${range}`;
+            } catch (e) {
+                status.className = 'status err';
+                status.textContent = e.message;
+            }
+        }
+
+        // Plan + licensed users → allowance boxes (still editable afterwards).
+        function fillAllowances() {
+            const plan = document.getElementById('ubp-plan').value;
+            if (!plan) return;
+            const a = window.allowancesFor(plan, document.getElementById('ubp-users').value, document.getElementById('ubp-collection').checked);
+            const set = (id, v) => { document.getElementById(id).value = v == null ? '' : v; };
+            set('ubp-allow-steps', a.steps);
+            set('ubp-allow-credits', a.credits);
+            set('ubp-allow-objects', a.objects);
+            document.getElementById('ubp-assets-plan').value = a.objects == null ? '' : String(a.objects);
+        }
+
+        function usagePayload() {
+            const n = (id) => { const v = document.getElementById(id).value; return v === '' ? null : Number(v); };
+            return {
+                automation: usageSummaries.automation,
+                rovo: usageSummaries.rovo,
+                allowances: { steps: n('ubp-allow-steps'), credits: n('ubp-allow-credits'), objects: n('ubp-allow-objects') },
+                prices: { per1000Steps: n('ubp-price-steps'), perCredit: n('ubp-price-credits'), perObjectMonth: n('ubp-price-objects') },
+            };
+        }
+
         async function runDiscovery() {
             const btn = document.getElementById('run-btn'); const oldText = btn.innerText;
             btn.innerText = 'Running...'; btn.disabled = true;
             try {
-                const res = await fetch('/api/discovery/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: currentSource }) });
+                const res = await fetch('/api/discovery/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: currentSource, usage: currentSource && currentSource.type === 'cloud' ? usagePayload() : undefined }) });
                 const data = await res.json();
                 if (!res.ok) { showAlert(data.error || 'Discovery failed'); return; }
                 render(data.findings, data);

@@ -12,7 +12,7 @@ const { default: customFieldVolume } = await import('./customFieldVolume.js');
 
 const ctx = { headers: {}, jiraBaseUrl: 'https://x.atlassian.net/rest/api/3' };
 
-test('reports critical at exactly the boundary ratio (Wale\'s own anecdote: 4000 fields / 800 users)', async () => {
+test('a high ratio is capped at warning, never critical: volume alone is not evidence of clutter', async () => {
   currentFetchImpl = async (url) => {
     if (url.includes('/field')) return jsonResponse(Array(4000).fill({ custom: true }));
     if (url.includes('/issuetype')) return jsonResponse(Array(12).fill({}));
@@ -20,7 +20,8 @@ test('reports critical at exactly the boundary ratio (Wale\'s own anecdote: 4000
     throw new Error('Unexpected URL: ' + url);
   };
   const finding = await customFieldVolume(ctx);
-  assert.equal(finding.severity, 'critical');
+  assert.equal(finding.severity, 'warning');
+  assert.ok(finding.recommendation);
   assert.equal(finding.value.customFieldCount, 4000);
   assert.equal(finding.value.ratio, 5);
   assert.equal(finding.error, null);
