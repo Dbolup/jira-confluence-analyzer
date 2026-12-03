@@ -78,6 +78,8 @@ export function buildAutomationFinding({ summary, allowance = null, prices = {},
     if (r.errorSteps) flags.push(`${pct(r.errorSteps, r.steps)} in failing runs`);
     if ((r.components || []).some((c) => MULTIPLIERS.branch.test(c.key))) flags.push('branches');
     if ((r.components || []).some((c) => MULTIPLIERS.scan.test(c.key))) flags.push('scheduled scan');
+    // Used steps in the period but is off now: past spend, not future.
+    if (n.state === 'DISABLED') flags.push('switched off');
     return { id: r.id, name: n.name || null, state: n.state || null, owner: n.ownerName || null, steps: r.steps, errorSteps: r.errorSteps, noopSteps: r.noopSteps, flags };
   });
   let severity = projectionSeverity(p.share);
