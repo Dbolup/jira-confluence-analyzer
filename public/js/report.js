@@ -253,6 +253,9 @@ export const REPORT_CSS = `${FONT_CSS}
 .adr-dots { list-style:none; display:flex; flex-direction:column; gap:5px; }
 .adr-dots li { display:flex; gap:8px; font-size:13px; font-weight:600; line-height:1.4; min-width:0; overflow-wrap:anywhere; }
 .adr-dots li::before { content:''; flex-shrink:0; width:5px; height:5px; margin-top:7px; border-radius:50%; background:var(--navy); }
+.adr-card.wide { grid-column:1 / -1; }
+.adr-apps { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 28px; }
+.adr-apps h3 { font-size:11px; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
 .adr-dots .tag { flex-shrink:0; font-size:11px; font-weight:700; color:var(--sev-warning); background:#FBF0DC; border-radius:999px; padding:1px 8px; height:18px; }
 
 /* Service desk (JSM) rows */
@@ -324,6 +327,7 @@ const CHECK_NAME = {
   'installed-apps': 'Installed apps',
   'archived-personal-spaces': 'Archived and personal spaces',
   'inactive-projects': 'Inactive projects',
+  'anonymous-permissions': 'Anonymous access',
   'jsm-request-types': 'Same request, many doors',
   'jsm-repeat-requests': 'Repeat requests',
   'jsm-unclear-closures': 'Unclear closures',
@@ -343,7 +347,7 @@ const isUbp = (f) => UBP_IDS.includes(f.id);
 const isNoUbp = (f) => isUbp(f) && f.value?.provided === false;
 // The spaces check on an instance without Confluence (Cloud 404, or a Jira-only DC database):
 // not applicable, so it's left out like the above rather than reported as "Not assessed".
-const isNoConfluence = (f) => f.id === 'archived-personal-spaces' && f.value?.confluence === false;
+const isNoConfluence = (f) => f.value?.confluence === false;
 const usd = (n) => `$${(Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pctInt = (share) => `${Math.round((share || 0) * 100)}%`;
 const nameOf = (f) => CHECK_NAME[f.id] || f.title || f.id;
@@ -383,9 +387,7 @@ export function buildNextSteps(findings) {
     const why = [];
     const v = vol?.value;
     if (v?.customFieldCount != null) {
-      why.push(v.userCount
-        ? `${v.customFieldCount} custom fields for ~${v.userCount} users (${v.ratio} per user)`
-        : `${v.customFieldCount} custom fields`);
+      why.push(`${v.customFieldCount} custom fields`);
     }
     const a = cfa?.value;
     if (a) {
@@ -401,6 +403,23 @@ export function buildNextSteps(findings) {
     });
   }
 
+  const apps = byId['installed-apps'];
+  const appNames = apps?.value?.apps || [];
+  const scripting = apps?.value?.scriptingApps || [];
+  const confApps = apps?.value?.confluenceApps || [];
+  if (apps && apps.severity !== 'unavailable' && (scripting.length || appNames.length || confApps.length)) {
+    const total = appNames.length + confApps.length;
+    const why = [appNames.length || !confApps.length ? `${appNames.length} Jira app${appNames.length === 1 ? '' : 's'} (${listSome(appNames, 6)})` : 'No Jira apps'];
+    if (confApps.length) why.push(`${confApps.length} Confluence app${confApps.length === 1 ? '' : 's'} (${listSome(confApps, 6)})`);
+    if (scripting.length) why.push(`including scripting app${scripting.length === 1 ? '' : 's'} ${scripting.join(', ')}, whose custom scripts can't be read automatically`);
+    steps.push({
+      title: 'App & plugin audit',
+      why: `${total} customer-installed ${plural(total, 'app')} found: ${why.join(', ')}. Every one is a dependency the target platform must support, or a feature to replace.`,
+      actions: `${scripting.length ? 'Inventory every script and what it does; check' : 'Check'} each app's availability and data-migration path on the target platform (Cloud, Data Center or server), and recommend keep, replace or retire for each.`,
+      outcome: 'No surprises from missing apps or silently broken automation after migration.',
+    });
+  }
+
   const wf = byId['workflow-custom-fields'];
   if (fieldStep && wf?.value?.workflowsWithCustomFields > 0) {
     steps.push({
@@ -411,31 +430,30 @@ export function buildNextSteps(findings) {
     });
   }
 
-  const apps = byId['installed-apps'];
-  const appNames = apps?.value?.apps || [];
-  const scripting = apps?.value?.scriptingApps || [];
-  if (apps && apps.severity !== 'unavailable' && (scripting.length || appNames.length)) {
-    const why = [`${appNames.length} installed app${appNames.length === 1 ? '' : 's'} (${listSome(appNames, 3)})`];
-    if (scripting.length) why.push(`including scripting app${scripting.length === 1 ? '' : 's'} ${scripting.join(', ')}, whose custom scripts can't be read automatically`);
-    steps.push({
-      title: scripting.length ? 'App & script audit' : 'App audit',
-      why: `${why.join(', ')}.`,
-      actions: `${scripting.length ? 'Inventory every script and what it does; check' : 'Check'} each app's availability and data-migration path on the target platform, and recommend keep, replace or retire for each.`,
-      outcome: 'No surprises from missing apps or silently broken automation after migration.',
-    });
-  }
-
   const inactive = byId['inactive-projects'];
   const spaces = byId['archived-personal-spaces'];
   if (flagged(inactive) || flagged(spaces)) {
     const why = [];
-    if (flagged(inactive)) why.push(`${inactive.value.inactiveProjects} of ${inactive.value.totalProjects} Jira projects have had no activity in ${inactive.value.thresholdDays}+ days`);
+    if (flagged(inactive)) {
+      const { emptyProjects: empty, archivedProjects: archivedP } = inactive.value;
+      why.push(`${inactive.value.inactiveProjects} of ${inactive.value.totalProjects} Jira projects have had no activity in ${inactive.value.thresholdDays}+ days${empty ? ` (${empty} have no issues at all)` : ''}${archivedP ? `, and ${archivedP} more ${archivedP === 1 ? 'is' : 'are'} already archived` : ''}`);
+    }
     if (spaces?.value && spaces.severity !== 'unavailable') why.push(`${spaces.value.archived} of ${spaces.value.total} Confluence spaces are archived and ${spaces.value.personal} are personal spaces`);
     steps.push({
       title: 'Migration scope review',
       why: `${why.join('; ')}.`,
       actions: 'A scoping workshop with your stakeholders to agree what moves, what is archived, and what is left behind.',
       outcome: 'A smaller, agreed migration scope, which reduces effort, cost and risk.',
+    });
+  }
+
+  const anon = byId['anonymous-permissions'];
+  if (flagged(anon)) {
+    steps.push({
+      title: 'Anonymous access review',
+      why: `${anon.value.anonymousSpaces} of ${anon.value.total} Confluence spaces can be read by anyone without logging in.`,
+      actions: 'Go through each open space with its owner and decide whether it stays public, becomes login-only, or is left behind.',
+      outcome: 'Nothing becomes public, or stops being public, in the cloud by accident.',
     });
   }
 
@@ -532,9 +550,13 @@ export function buildDecisionItems(findings, pg = PAGE) {
   }
   const apps = byId['installed-apps'];
   if (ok(apps)) {
-    const n = apps.value.totalApps ?? apps.value.apps?.length ?? 0;
+    const n = (apps.value.totalApps ?? apps.value.apps?.length ?? 0) + (apps.value.confluenceApps?.length || 0);
     if (apps.value.scriptingApps?.length) add('Apps', `Who owns the <strong>scripts</strong> in ${esc(apps.value.scriptingApps.join(', '))}, so we can inventory them`);
     if (n > 0) add('Apps', `Whether the <strong>${num(n)} installed ${plural(n, 'app')}</strong> ${n === 1 ? 'is' : 'are'} still needed, or should be replaced`);
+  }
+  const anonD = byId['anonymous-permissions'];
+  if (ok(anonD) && anonD.value.anonymousSpaces > 0) {
+    add('Content', `Which of the <strong>${num(anonD.value.anonymousSpaces)} ${plural(anonD.value.anonymousSpaces, 'space')} open to anonymous visitors</strong> stay public`);
   }
   const spaces = byId['archived-personal-spaces'];
   if (ok(spaces) && (spaces.value.archived > 0 || spaces.value.personal > 0)) {
@@ -560,19 +582,24 @@ export function buildDecisionItems(findings, pg = PAGE) {
 // Trusted markup: only numbers and escaped strings.
 // ---------------------------------------------------------------------------------------------
 const BRIEF = {
-  'custom-field-volume': (v) => (v.ratio != null
-    ? { big: num(v.ratio), cap: 'custom fields per user', metric: `${num(v.ratio)} fields per user` }
-    : { big: num(v.customFieldCount), cap: 'custom fields', metric: `${num(v.customFieldCount)} fields` }),
+  'custom-field-volume': (v) => ({ big: num(v.customFieldCount), cap: 'custom fields', metric: `${num(v.customFieldCount)} fields` }),
   'custom-field-analysis': (v) => (v.usageAssessed && v.clutter
     ? { big: num(v.clutter), cap: `fields (${pct(v.clutter, v.total)}) look unused or redundant`, metric: `${num(v.clutter)} unused or redundant` }
     : { big: num(v.redundant), cap: `redundant fields (${pct(v.redundant, v.total)})`, metric: `${num(v.redundant)} redundant` }),
   'workflow-custom-fields': (v) => ({ big: num(v.workflowsWithCustomFields), cap: `of ${num(v.totalWorkflows)} workflows`, metric: `${num(v.workflowsWithCustomFields)} of ${num(v.totalWorkflows)}` }),
   'installed-apps': (v) => {
     const n = v.totalApps ?? v.apps?.length ?? 0;
-    const s = v.scriptingApps?.length || 0;
-    return { big: num(n), cap: s ? `apps, ${s} with scripts` : 'customer-installed apps', metric: `${num(n)} ${plural(n, 'app')}` };
+    const c = v.confluenceApps?.length || 0;
+    const sc = v.scriptingApps?.length || 0;
+    const all = n + c;
+    const cap = c ? `apps across Jira and Confluence${sc ? `, ${sc} with scripts` : ''}` : (sc ? `apps, ${sc} with scripts` : 'customer-installed apps');
+    const metric = c
+      ? [`${num(n)} Jira`, `${num(c)} Confluence`, ...(sc ? [`${num(sc)} with scripts`] : [])].join(' · ')
+      : [`${num(n)} ${plural(n, 'app')}`, ...(sc ? [`${num(sc)} with scripts`] : [])].join(' · ');
+    return { big: num(all), cap, metric };
   },
   'archived-personal-spaces': (v) => ({ big: num((v.archived || 0) + (v.personal || 0)), cap: `of ${num(v.total)} Confluence spaces`, metric: `${num(v.archived)} + ${num(v.personal)}` }),
+  'anonymous-permissions': (v) => ({ big: num(v.anonymousSpaces), cap: `of ${num(v.total)} Confluence spaces open to anyone`, metric: `${num(v.anonymousSpaces)} anonymous` }),
   'inactive-projects': (v) => ({ big: num(v.inactiveProjects), cap: `of ${num(v.totalProjects)} idle ${num(v.thresholdDays)}+ days`, metric: `${num(v.inactiveProjects)} of ${num(v.totalProjects)}` }),
   'jsm-request-types': (v) => ({ big: num(v.groupCount), cap: 'needs with 2+ request types', metric: `${num(v.groupCount)} overlapping` }),
   'jsm-repeat-requests': (v) => ({ big: pctInt(v.share), cap: 'of requests are repeats', metric: `${pctInt(v.share)} repeats` }),
@@ -585,12 +612,13 @@ const BRIEF = {
 };
 
 const ACTION = {
-  'custom-field-volume': (f) => (flagged(f) ? 'Confirm which fields are actively needed before consolidating.' : 'In proportion to the team; no action needed.'),
+  'custom-field-volume': (f) => (flagged(f) ? 'Confirm which fields are actively needed before consolidating.' : 'Context only; judged by the duplicate and unused-field analysis.'),
   'custom-field-analysis': (f) => ((f.value?.duplicateGroupCount ?? f.value?.groups?.length) ? 'Merge same-type duplicates; decide mixed-type ones.' : 'No duplicate names found.'),
   'workflow-custom-fields': () => 'Treat as a starting point; app rules may be missed.',
   'installed-apps': (f) => (f.value?.scriptingApps?.length ? 'Inventory the scripts; confirm each app is still needed.' : 'Confirm each is needed, or plan a replacement.'),
   'archived-personal-spaces': () => 'Decide whether they are in scope.',
   'inactive-projects': (f) => (f.value?.inactiveProjects ? 'Confirm which still need to move.' : 'Every project is active.'),
+  'anonymous-permissions': (f) => (f.value?.anonymousSpaces ? 'Decide which spaces stay open to anyone.' : 'No space is open to anonymous visitors.'),
   'jsm-request-types': () => 'Consolidate to one request type per need.',
   'jsm-repeat-requests': () => 'Review the most-repeated requests.',
   'jsm-unclear-closures': () => 'Require a resolution on every closing transition.',
@@ -644,6 +672,7 @@ function summaryTakeaway(findings) {
   const has = (...ids) => findings.some((f) => ids.includes(f.id) && flagged(f));
   if (has('custom-field-volume', 'custom-field-analysis')) areas.push('clean up fields');
   if (has('inactive-projects', 'archived-personal-spaces')) areas.push('agree scope');
+  if (has('anonymous-permissions')) areas.push('decide on anonymous access');
   if (has('installed-apps')) areas.push('review apps and scripts');
   if (findings.some((f) => isJsm(f) && flagged(f))) areas.push('tidy the service desk');
   if (!areas.length) return 'Nothing needs action before planning; the rest is context.';
@@ -657,11 +686,27 @@ function summaryTakeaway(findings) {
 const MAX_SCORE_ROWS = 7;
 const MAX_BOTTOM_ROWS = 7;
 
+// Splits findings (already in report order) into the rows shown and the rest, keeping the installed
+// apps finding among the shown rows whatever its severity: it is usually "info", which would
+// otherwise sort it into the overflow on a busy report. The last shown row makes way for it.
+export function pinApps(ordered, max) {
+  const shown = ordered.slice(0, max);
+  const rest = ordered.slice(max);
+  const i = rest.findIndex((f) => f.id === 'installed-apps' && f.severity !== 'unavailable');
+  if (i === -1) return { shown, rest };
+  const [pinned] = rest.splice(i, 1);
+  const bumped = shown.pop();
+  shown.push(pinned);
+  if (bumped) rest.unshift(bumped);
+  return { shown, rest };
+}
+
 function coverPage(ctx) {
   const { findings, preparedFor, hasJsm } = ctx;
   const ordered = bySeverity(findings);
-  const rows = ordered.slice(0, MAX_SCORE_ROWS).map((f) => `<div class="adr-score">${sevMark(f.severity)}<p class="t">${esc(nameOf(f))}</p><p class="m">${brief(f).metric}</p></div>`).join('');
-  const more = ordered.length > MAX_SCORE_ROWS ? `<div class="adr-score-more">+ ${ordered.length - MAX_SCORE_ROWS} more on page ${ctx.pg.summary}</div>` : '';
+  const { shown: scoreShown, rest: scoreRest } = pinApps(ordered, MAX_SCORE_ROWS);
+  const rows = scoreShown.map((f) => `<div class="adr-score">${sevMark(f.severity)}<p class="t">${esc(nameOf(f))}</p><p class="m">${brief(f).metric}</p></div>`).join('');
+  const more = scoreRest.length ? `<div class="adr-score-more">+ ${scoreRest.length} more on page ${ctx.pg.summary}</div>` : '';
   const spaces = ctx.byId['archived-personal-spaces'];
   const hasConfluence = !ctx.noConfluence && ((spaces && spaces.severity !== 'unavailable') || (ctx.confluenceStats && !ctx.confluenceStats.error));
   const scope = ['Jira', ...(hasConfluence ? ['Confluence'] : []), ...(hasJsm ? ['JSM'] : []), ...(ctx.hasUbp ? ['Usage'] : [])].join(' · ');
@@ -696,8 +741,7 @@ function coverPage(ctx) {
 
 function summaryPage(ctx) {
   const ordered = bySeverity(ctx.findings);
-  const shown = ordered.slice(0, MAX_BOTTOM_ROWS);
-  const rest = ordered.slice(MAX_BOTTOM_ROWS);
+  const { shown, rest } = pinApps(ordered, MAX_BOTTOM_ROWS);
   const rows = shown.map((f) => {
     const b = brief(f);
     return `<div class="adr-row">
@@ -927,7 +971,7 @@ function duplicatesPage(ctx) {
 
 function otherPage(ctx) {
   const { byId, confluenceStats } = ctx;
-  const card = (f, title, inner, label) => `<div class="adr-card">${sevMark(f ? f.severity : 'unavailable', label)}<h2 class="adr-h2">${title}</h2>${inner}</div>`;
+  const card = (f, title, inner, label, cls = '') => `<div class="adr-card${cls ? ` ${cls}` : ''}">${sevMark(f ? f.severity : 'unavailable', label)}<h2 class="adr-h2">${title}</h2>${inner}</div>`;
   const notRun = (f) => `<p class="adr-small">Couldn't be checked in this scan.</p>${errorLine(f)}`;
   const stat = (v, l) => `<div class="stat"><p class="v">${num(v)}</p><p class="l">${l}</p></div>`;
 
@@ -939,10 +983,14 @@ function otherPage(ctx) {
     inactiveHtml = `${stat(inactiveProjects, `of ${num(totalProjects)} projects`)}
       <div class="adr-split"><div class="bar"><div class="a warn" style="width:${w.toFixed(1)}%"></div><div class="b light"></div></div>
         <div class="legend"><span><strong>${num(inactiveProjects)}</strong> inactive</span><span><strong>${num(totalProjects - inactiveProjects)}</strong> active</span></div></div>
-      <p class="adr-small">No issue activity in ${num(thresholdDays)}+ days. Candidates to archive or leave out once you confirm.</p>`;
+      <p class="adr-small">No issue activity in ${num(thresholdDays)}+ days. Candidates to archive or leave out once you confirm.${inactive.value.emptyProjects ? ` ${num(inactive.value.emptyProjects)} ${inactive.value.emptyProjects === 1 ? 'has' : 'have'} no issues at all.` : ''}${inactive.value.archivedProjects ? ` ${num(inactive.value.archivedProjects)} more ${inactive.value.archivedProjects === 1 ? 'is' : 'are'} already archived.` : ''}</p>`;
   }
 
   const spaces = byId['archived-personal-spaces'];
+  const anonF = byId['anonymous-permissions'];
+  const anonLine = anonF && anonF.severity !== 'unavailable' && anonF.value?.anonymousSpaces
+    ? ` <strong>${num(anonF.value.anonymousSpaces)}</strong> ${anonF.value.anonymousSpaces === 1 ? 'space is' : 'spaces are'} open to anonymous visitors.`
+    : '';
   let spacesHtml = ctx.noConfluence
     ? '<p class="adr-small">No Confluence on this site, so it isn’t part of this migration.</p>'
     : notRun(spaces);
@@ -954,21 +1002,30 @@ function otherPage(ctx) {
       <div class="adr-split"><div class="bar"><div class="a" style="width:${(total ? (active / total) * 100 : 0).toFixed(1)}%"></div><div class="b"></div></div>
         <div class="legend"><span><strong>${num(active)}</strong> active</span><span><strong>${num(archived)}</strong> archived</span></div>
         <div class="legend" style="justify-content:flex-start; gap:16px">${global != null ? `<span><strong>${num(global)}</strong> global</span>` : ''}<span><strong>${num(personal)}</strong> personal</span></div></div>
-      <p class="adr-small">Archived spaces are usually safe to leave out or move last. Personal spaces are often kept only by their owner.</p>`;
+      <p class="adr-small">Archived spaces are usually safe to leave out or move last. Personal spaces are often kept only by their owner.${anonLine}</p>`;
   }
 
   const apps = byId['installed-apps'];
   let appsHtml = notRun(apps);
+  let appTotal = 0;
   if (apps && apps.severity !== 'unavailable' && apps.value) {
-    const list = apps.value.apps || [];
+    const jiraList = apps.value.apps || [];
+    const confList = apps.value.confluenceApps || [];
     const scripting = new Set(apps.value.scriptingApps || []);
-    const n = apps.value.totalApps ?? list.length;
-    const items = list.slice(0, 6).map((x) => `<li><span>${esc(truncate(x, 120))}</span>${scripting.has(x) ? '<span class="tag">Scripts</span>' : ''}</li>`).join('');
-    const more = list.length > 6 ? `<li><span>and ${num(list.length - 6)} more</span></li>` : '';
-    appsHtml = `${stat(n, 'installed by your team')}${items ? `<ul class="adr-dots">${items}${more}</ul>` : ''}
-      <p class="adr-small">${ctx.sourceType === 'Data Center'
-        ? 'Data Center has no installed-apps list we can read directly, so these are approximate, shown by plugin key.'
-        : 'Each needs a target equivalent or a replacement plan. Bundled Atlassian apps are not counted.'}</p>`;
+    appTotal = (apps.value.totalApps ?? jiraList.length) + confList.length;
+    const item = (x) => `<li><span>${esc(trimWords(x, 26))}</span>${scripting.has(x) ? '<span class="tag">Scripts</span>' : ''}</li>`;
+    const column = (title, names, max) => `<div>${title ? `<h3>${title}</h3>` : ''}${names.length
+      ? `<ul class="adr-dots">${names.slice(0, max).map(item).join('')}${names.length > max ? `<li><span>and ${num(names.length - max)} more</span></li>` : ''}</ul>`
+      : '<p class="adr-small">None found.</p>'}</div>`;
+    // Jira and Confluence side by side; with Jira only, the one list is split across two columns.
+    const columns = confList.length
+      ? column('Jira', jiraList, 6) + column('Confluence', confList, 6)
+      : column('', jiraList.slice(0, Math.ceil(Math.min(jiraList.length, 12) / 2)), 6)
+        + column('', jiraList.slice(Math.ceil(Math.min(jiraList.length, 12) / 2), 12), 6).replace('</ul></div>', `${jiraList.length > 12 ? `<li><span>and ${num(jiraList.length - 12)} more</span></li>` : ''}</ul></div>`);
+    const nScripts = scripting.size;
+    appsHtml = `${stat(appTotal, `customer-installed ${plural(appTotal, 'app')}${confList.length ? ` (${num(jiraList.length)} Jira, ${num(confList.length)} Confluence)` : ''}${nScripts ? `, ${num(nScripts)} with scripts` : ''}`)}
+      ${appTotal ? `<div class="adr-apps">${columns}</div>` : ''}
+      ${ctx.sourceType === 'Data Center' ? '<p class="adr-small">Data Center has no installed-apps list we can read directly, so these are approximate, shown by plugin key.</p>' : ''}${errorLine(apps)}`;
   }
 
   const wf = byId['workflow-custom-fields'];
@@ -982,10 +1039,11 @@ function otherPage(ctx) {
   }
 
   const scopeHeavy = (inactive?.value?.inactiveProjects || 0) > 0 || (spaces?.value?.archived || 0) + (spaces?.value?.personal || 0) > 0;
-  const takeaway = scopeHeavy ? 'Scope is where the easy savings are: idle projects and spaces.' : 'Context for planning; no scope surprises here.';
+  const scopeNote = scopeHeavy ? 'Idle projects and spaces are where the easy savings are.' : 'No scope surprises here.';
+  const takeaway = appTotal ? `${num(appTotal)} installed ${plural(appTotal, 'app')} to check for a target equivalent. ${scopeNote}` : (scopeHeavy ? 'Scope is where the easy savings are: idle projects and spaces.' : 'Context for planning; no scope surprises here.');
   return page(ctx, ctx.pg.other, { section: 'Workflows, apps and content', takeaway },
-    `${intro('<em>Beyond</em> the Fields', 'Four more things that will shape scope and planning.')}
-    <div class="adr-cards">${card(inactive, 'Inactive Jira projects', inactiveHtml)}${card(spaces, 'Confluence spaces', spacesHtml, ctx.noConfluence && !spaces ? 'Not applicable' : undefined)}${card(apps, 'Installed apps', appsHtml)}${card(wf, 'Workflow references', wfHtml)}</div>`);
+    `${intro('<em>Beyond</em> the Fields', 'Your installed apps first, then three more things that will shape scope and planning.')}
+    <div class="adr-cards">${card(apps, 'Installed apps and plugins', appsHtml, undefined, 'wide')}${card(inactive, 'Inactive Jira projects', inactiveHtml)}${card(spaces, 'Confluence spaces', spacesHtml, ctx.noConfluence && !spaces ? 'Not applicable' : undefined)}${card(wf, 'Workflow references', wfHtml)}</div>`);
 }
 
 // One row per JSM check, in the order of Alluvium's "5 JSM checks". At most 2 examples per row.

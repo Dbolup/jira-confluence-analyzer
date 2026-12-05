@@ -62,9 +62,11 @@ Data Center queries target the Jira/Confluence schemas directly (`project`, `jir
 
 **Known limitation:** `checks/dc/installedApps.js` is the least certain check in the project — Data Center has no documented database table listing installed apps the way Cloud's UPM REST API does, so it guesses at an internal `pluginstate` table and approximates "customer-installed" by excluding `com.atlassian.*` plugin keys. Treat its output as a rough approximation, and expect it may need correcting against a real instance (the Cloud version needed two rounds of real-world correction before it worked: the endpoint itself, then the userInstalled filter).
 
-**No Confluence** (the Cloud `/space` call returns 404, or a DC database has no `spaces` table): `archivedPersonalSpaces` returns the shared finding from `checks/noConfluence.js` with `value.confluence === false`. The report drops it like the JSM/UBP "nothing to report" findings and the Confluence card reads "Not applicable". Auth and server errors still throw and show as "Not assessed".
+**Audit-metrics checks** (from the Confluence page "Migration Prep Instance Audit Metrics"): `anonymous-permissions` (Confluence spaces open to anonymous visitors; Cloud reads `space?expand=permissions`, DC reads `spacepermissions`; both unverified against a live instance), `inactive-projects` also reports `emptyProjects` and `archivedProjects`, and Cloud `installed-apps` also lists `confluenceApps` from Confluence's UPM. Custom fields are deliberately not compared with user counts.
 
-**Severity thresholds are provisional placeholders** (e.g. custom fields per user, days of inactivity, % archived spaces) — they're not confirmed Alluvium methodology, just enough to produce a real signal. Each is marked as such in its check's own `explanation` text.
+**No Confluence** (the Cloud `/space` call returns 404, or a DC database has no `spaces` table): `archivedPersonalSpaces` and `anonymousPermissions` return the shared finding from `checks/noConfluence.js` with `value.confluence === false`. The report drops it like the JSM/UBP "nothing to report" findings and the Confluence card reads "Not applicable". Auth and server errors still throw and show as "Not assessed".
+
+**Severity thresholds are provisional placeholders** (e.g. share of unused or redundant fields, days of inactivity, % archived spaces) — they're not confirmed Alluvium methodology, just enough to produce a real signal. Each is marked as such in its check's own `explanation` text.
 
 ### Frontend
 

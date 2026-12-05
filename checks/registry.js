@@ -26,6 +26,7 @@ import customFieldAnalysis from './cloud/customFieldAnalysis.js';
 import workflowCustomFields from './cloud/workflowCustomFields.js';
 import installedApps from './cloud/installedApps.js';
 import archivedPersonalSpaces from './cloud/archivedPersonalSpaces.js';
+import anonymousPermissions from './cloud/anonymousPermissions.js';
 import inactiveProjects from './cloud/inactiveProjects.js';
 import jsmRequestTypes from './cloud/jsmRequestTypes.js';
 import jsmRepeatRequests from './cloud/jsmRepeatRequests.js';
@@ -41,6 +42,7 @@ import customFieldAnalysisDc from './dc/customFieldAnalysis.js';
 import workflowCustomFieldsDc from './dc/workflowCustomFields.js';
 import installedAppsDc from './dc/installedApps.js';
 import archivedPersonalSpacesDc from './dc/archivedPersonalSpaces.js';
+import anonymousPermissionsDc from './dc/anonymousPermissions.js';
 import inactiveProjectsDc from './dc/inactiveProjects.js';
 import jsmRequestTypesDc from './dc/jsmRequestTypes.js';
 import jsmRepeatRequestsDc from './dc/jsmRepeatRequests.js';
@@ -58,6 +60,7 @@ export const registry = [
   { id: 'workflow-custom-fields', category: 'Workflows', title: 'Workflows Referencing Custom Fields', cloud: workflowCustomFields, dc: workflowCustomFieldsDc },
   { id: 'installed-apps', category: 'Apps', title: 'Installed Apps', cloud: installedApps, dc: installedAppsDc },
   { id: 'archived-personal-spaces', category: 'Confluence', title: 'Archived & Personal Spaces', cloud: archivedPersonalSpaces, dc: archivedPersonalSpacesDc },
+  { id: 'anonymous-permissions', category: 'Confluence', title: 'Anonymous Access', cloud: anonymousPermissions, dc: anonymousPermissionsDc },
   { id: 'inactive-projects', category: 'Projects', title: 'Inactive Projects', cloud: inactiveProjects, dc: inactiveProjectsDc },
   // Jira Service Management. Each returns an info "no JSM projects" finding on instances without
   // JSM, which the report drops; see checks/jsmAnalysis.js.

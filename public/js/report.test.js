@@ -14,7 +14,7 @@ function makeDomStub() {
 }
 
 const { el } = makeDomStub();
-const { escapeHtml, REPORT_CSS, trimWords, wrapLines, paginateSteps, paginateDecisions, fitReportToWidth, render, downloadPDF, estimateLines, fitDupRows, pageLayout, scorecardHeadline, verdict, buildDecisionItems, buildReportHtml, buildNextSteps, buildDecisions, SEVERITY_RANK, SEVERITY_LABEL, TOTAL_PAGES } = await import('./report.js');
+const { escapeHtml, REPORT_CSS, trimWords, wrapLines, paginateSteps, paginateDecisions, fitReportToWidth, render, downloadPDF, estimateLines, fitDupRows, pageLayout, scorecardHeadline, verdict, buildDecisionItems, buildReportHtml, buildNextSteps, buildDecisions, pinApps, SEVERITY_RANK, SEVERITY_LABEL, TOTAL_PAGES } = await import('./report.js');
 
 test('SEVERITY_RANK orders critical > warning > unavailable > info', () => {
   assert.ok(SEVERITY_RANK.critical > SEVERITY_RANK.warning);
@@ -23,7 +23,7 @@ test('SEVERITY_RANK orders critical > warning > unavailable > info', () => {
 });
 
 const meta = { site: 'acme.atlassian.net', finishedAt: new Date().toISOString() };
-const vol = (severity) => ({ id: 'custom-field-volume', title: 'Custom Field & Issue Type Volume', severity, value: { customFieldCount: 719, userCount: 70, ratio: 10.3 }, error: null });
+const vol = (severity) => ({ id: 'custom-field-volume', title: 'Custom Field & Issue Type Volume', severity, value: { customFieldCount: 719 }, error: null });
 const cfa = (severity) => ({ id: 'custom-field-analysis', title: 'Custom Field Duplicates & Metrics', severity, value: { duplicateGroupCount: 39, redundant: 46, total: 719, usageAssessed: true, clutter: 120 }, error: null });
 const wf = { id: 'workflow-custom-fields', title: 'Workflows', severity: 'info', value: { totalWorkflows: 40, workflowsWithCustomFields: 12 }, error: null };
 const apps = (scriptingApps) => ({ id: 'installed-apps', title: 'Installed Apps', severity: scriptingApps.length ? 'warning' : 'info', value: { totalApps: 2, apps: ['ScriptRunner', 'Tempo'], scriptingApps }, error: null });
@@ -31,11 +31,12 @@ const inactive = { id: 'inactive-projects', title: 'Inactive Projects', severity
 
 test('buildNextSteps: field, workflow, app, and scope steps appear in priority order with evidence', () => {
   const steps = buildNextSteps([vol('warning'), cfa('warning'), wf, apps(['ScriptRunner']), inactive]);
-  assert.deepEqual(steps.map((s) => s.title), ['Custom field rationalisation', 'Workflow & automation dependency mapping', 'App & script audit', 'Migration scope review']);
-  assert.match(steps[0].why, /719 custom fields for ~70 users \(10.3 per user\)/);
+  assert.deepEqual(steps.map((s) => s.title), ['Custom field rationalisation', 'App & plugin audit', 'Workflow & automation dependency mapping', 'Migration scope review']);
+  assert.match(steps[0].why, /719 custom fields/);
   assert.match(steps[0].why, /39 field names used more than once/);
   assert.match(steps[0].why, /legitimate for a busy team/);
   assert.match(steps[3].why, /52 of 125 Jira projects/);
+  assert.match(steps[1].why, /2 customer-installed apps found: 2 Jira apps \(ScriptRunner, Tempo\).*scripting app ScriptRunner/);
   for (const s of steps) assert.ok(s.actions && s.outcome);
 });
 
@@ -519,4 +520,58 @@ test('a spaces check that genuinely failed is still "Not assessed"', () => {
   const html = buildReportHtml([...all.filter((f) => f.id !== 'archived-personal-spaces'), failing], meta, '');
   assert.match(html, /Not assessed in this scan:<\/strong> Archived and personal spaces \(space 401 Unauthorized\)/);
   assert.match(pageWith(html, '<em>Beyond</em> the Fields'), /Couldn't be checked in this scan/);
+});
+
+test('anonymous access: a warning gets a scorecard row, a recommendation step, a decision and a Confluence-card line; no-Confluence drops it', () => {
+  const anon = { id: 'anonymous-permissions', title: 'Anonymous Access', severity: 'warning', value: { confluence: true, total: 20, anonymousSpaces: 3, spaces: ['A', 'B', 'C'] }, error: null };
+  const html = buildReportHtml([...all, anon], meta, '');
+  assert.match(html, /Anonymous access/);
+  assert.match(html, /Anonymous access review/);
+  assert.match(html, /open to anonymous visitors/);
+  assert.match(buildNextSteps([...all, anon]).map((s) => s.title).join('|'), /Anonymous access review/);
+  const noConf = { ...anon, severity: 'info', value: { confluence: false, total: 0, archived: 0, personal: 0 } };
+  const dropped = buildReportHtml([...all.filter((f) => f.id !== 'archived-personal-spaces'), noConf], meta, '');
+  assert.doesNotMatch(dropped, /Anonymous access/);
+  assert.doesNotMatch(dropped, /Not assessed in this scan/);
+});
+
+test('apps are pinned: an info-level apps finding stays on the cover scorecard and Bottom Line even when seven worse findings outrank it', () => {
+  const warn = (id, title) => ({ id, title, severity: 'warning', value: {}, summary: title, error: null });
+  const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((k) => warn(`x-${k}`, `Finding ${k}`));
+  const appsInfo = { ...apps([]), value: { totalApps: 12, apps: Array.from({ length: 12 }, (_, i) => `App ${i}`), scriptingApps: [], confluenceApps: ['Draw.io', 'Gliffy'] } };
+  const { shown, rest } = pinApps([...many, appsInfo], 7);
+  assert.equal(shown.length, 7);
+  assert.ok(shown.some((f) => f.id === 'installed-apps'), 'apps pinned into the shown rows');
+  assert.equal(rest.length, 1, 'the row it displaced moves to the overflow');
+  assert.equal(rest[0].id, 'x-g');
+  // Already shown, or not run: nothing moves.
+  assert.deepEqual(pinApps([appsInfo, ...many], 7).shown[0].id, 'installed-apps');
+  assert.equal(pinApps([...many, { ...appsInfo, severity: 'unavailable' }], 7).shown.length, 7);
+  assert.ok(!pinApps([...many, { ...appsInfo, severity: 'unavailable' }], 7).shown.some((f) => f.id === 'installed-apps'));
+  const html = buildReportHtml([...many, appsInfo], meta, '');
+  const cover = pagesOf(html)[0];
+  assert.match(cover, /Installed apps/);
+  assert.match(cover, /12 Jira · 2 Confluence/);
+  assert.match(pagesOf(html)[1], /14<\/p><p class="cap">apps across Jira and Confluence/);
+});
+
+test('Beyond the Fields: apps get a full-width card first, split Jira / Confluence with Scripts tags and a count in the takeaway', () => {
+  const withConf = { ...apps(['ScriptRunner']), value: { totalApps: 2, apps: ['ScriptRunner', 'Tempo'], scriptingApps: ['ScriptRunner'], confluenceApps: ['Draw.io'] } };
+  const html = buildReportHtml([vol('info'), cfaFull(), wf, withConf, spaces, inactive], meta, '');
+  const other = pageWith(html, '<em>Beyond</em> the Fields');
+  assert.match(other, /class="adr-card wide"[^>]*>.*?Installed apps and plugins/s);
+  assert.ok(other.indexOf('Installed apps and plugins') < other.indexOf('Inactive Jira projects'), 'apps card comes first');
+  assert.match(other, /<h3>Jira<\/h3>.*ScriptRunner.*Scripts.*<h3>Confluence<\/h3>.*Draw\.io/s);
+  assert.match(other, /3 installed apps to check/);
+  assert.match(other, /3<\/p><p class="l">customer-installed apps \(2 Jira, 1 Confluence\), 1 with scripts/);
+});
+
+test('Beyond the Fields: a long Jira-only list is split into two columns and capped with "and N more"', () => {
+  const names = Array.from({ length: 15 }, (_, i) => `App ${i + 1}`);
+  const big = { ...apps([]), value: { totalApps: 15, apps: names, scriptingApps: [], confluenceApps: [] } };
+  const other = pageWith(buildReportHtml([vol('info'), cfaFull(), wf, big, spaces, inactive], meta, ''), '<em>Beyond</em> the Fields');
+  assert.match(other, /App 12/);
+  assert.doesNotMatch(other, /App 13/);
+  assert.match(other, /and 3 more/);
+  assert.doesNotMatch(other, /<h3>/, 'no Jira/Confluence headings without Confluence apps');
 });

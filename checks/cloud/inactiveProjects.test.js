@@ -33,3 +33,28 @@ test('all projects active: info, no recommendation', async () => {
   assert.equal(finding.severity, 'info');
   assert.equal(finding.recommendation, null);
 });
+
+test('counts projects with no issues at all, and archived projects from the status=archived call', async () => {
+  currentFetchImpl = async (url) => (url.includes('status=archived')
+    ? jsonResponse({ total: 4, values: [{ key: 'ARC' }] })
+    : jsonResponse({ isLast: true, values: [
+      { key: 'EMPTY', insight: { totalIssueCount: 0 } },
+      { key: 'BUSY', insight: { totalIssueCount: 9, lastIssueUpdateTime: daysAgo(1) } },
+    ] }));
+  const finding = await inactiveProjects(ctx);
+  assert.equal(finding.value.emptyProjects, 1);
+  assert.equal(finding.value.archivedProjects, 4);
+  assert.equal(finding.error, null);
+  assert.match(finding.summary, /1 with no issues at all, 4 archived/);
+});
+
+test('a failed archived lookup keeps the real counts and notes it in error instead of throwing', async () => {
+  currentFetchImpl = async (url) => (url.includes('status=archived')
+    ? jsonResponse({}, false, 403, 'Forbidden')
+    : jsonResponse({ isLast: true, values: [{ key: 'A', insight: { totalIssueCount: 3, lastIssueUpdateTime: daysAgo(1) } }] }));
+  const finding = await inactiveProjects(ctx);
+  assert.equal(finding.value.totalProjects, 1);
+  assert.equal(finding.value.archivedProjects, null);
+  assert.match(finding.error, /Archived projects could not be counted/);
+  assert.equal(finding.severity, 'info');
+});

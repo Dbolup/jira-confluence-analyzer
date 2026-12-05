@@ -54,3 +54,25 @@ test('a 403 (the real 406-turned-403-style failure this endpoint can produce) th
   currentFetchImpl = async () => jsonResponse({}, false, 403, 'Forbidden');
   await assert.rejects(() => installedApps(ctx), /403/);
 });
+
+test('also lists customer-installed Confluence apps; a Confluence 404 means none, other failures are noted but keep the Jira result', async () => {
+  const jira = { plugins: [{ userInstalled: true, key: 'j.tempo', name: 'Tempo Timesheets' }] };
+  currentFetchImpl = async (url) => (url.includes('/wiki/rest/plugins/1.0/')
+    ? jsonResponse({ plugins: [{ userInstalled: true, key: 'c.draw', name: 'Draw.io' }, { userInstalled: false, key: 'com.atlassian.x' }] })
+    : jsonResponse(jira));
+  let finding = await installedApps(ctx);
+  assert.deepEqual(finding.value.confluenceApps, ['Draw.io']);
+  assert.equal(finding.value.totalApps, 1, 'totalApps stays Jira-only');
+  assert.match(finding.summary, /Plus 1 Confluence app/);
+  assert.equal(finding.error, null);
+
+  currentFetchImpl = async (url) => (url.includes('/wiki/rest/plugins/1.0/') ? jsonResponse({}, false, 404, 'Not Found') : jsonResponse(jira));
+  finding = await installedApps(ctx);
+  assert.deepEqual(finding.value.confluenceApps, []);
+  assert.equal(finding.error, null);
+
+  currentFetchImpl = async (url) => (url.includes('/wiki/rest/plugins/1.0/') ? jsonResponse({}, false, 403, 'Forbidden') : jsonResponse(jira));
+  finding = await installedApps(ctx);
+  assert.equal(finding.value.totalApps, 1);
+  assert.match(finding.error, /Confluence apps could not be listed/);
+});

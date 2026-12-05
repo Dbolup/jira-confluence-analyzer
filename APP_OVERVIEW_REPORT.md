@@ -81,7 +81,7 @@ Each check gives its finding one of four ratings:
 **How:** It counts the custom fields and issue types and divides the field count by the number of active users.
 
 **Rating:**
-- More than 2 fields per user → Warning ("worth a usage review")
+- Always informational: custom fields are not compared with the number of users; clutter is judged by the duplicate and unused-field analysis
 - This check **never rates Critical on its own.** A complex, busy team can genuinely need a lot of fields, so the number alone doesn't prove a problem. Whether the fields are actually duplicated or unused is decided by Check 2.
 
 **Why it matters:** A high count *can* mean years of one-off requests were never tidied up, and every unneeded field adds work to the migration, to screens and to reporting. The count is a prompt to look closer, not a verdict.
@@ -191,7 +191,7 @@ The exports are read in the consultant's browser, and only a summary is sent to 
 
 | # | Check | Area | Flags a concern when… | Typical action |
 |---|---|---|---|---|
-| 1 | Custom Field & Issue Type Volume | Fields | More than 2 custom fields per user (warning only, never critical) | Review which fields are really needed |
+| 1 | Custom Field & Issue Type Volume | Fields | Always informational (the count is context; not compared with users) | Review which fields are really needed |
 | 2 | Custom Field Duplicates & Usage | Fields | Fields look unused or duplicated (critical at 20%+ on Cloud; 10%+ duplicates elsewhere) | Merge duplicates; retire unused fields |
 | 3 | Workflows Using Custom Fields | Workflows | Never (inventory only) | Make sure those fields survive the move |
 | 4 | Installed Apps | Apps | A scripting app (e.g. ScriptRunner) is installed | Inventory the scripts by hand |
@@ -211,7 +211,7 @@ The exports are read in the consultant's browser, and only a summary is sent to 
 
 ## 5. Known limitations
 
-1. **The rating cut-offs are placeholders.** Figures such as 2 fields per user, 20% unused or redundant, 10% duplicates, 30% archived and 180 days inactive are sensible starting points pending Alluvium's own confirmed guidance.
+1. **The rating cut-offs are placeholders.** Figures such as 20% unused or redundant, 10% duplicates, 30% archived and 180 days inactive are sensible starting points pending Alluvium's own confirmed guidance.
 2. **Installed Apps on Data Center is an approximation.** Always confirm it against the customer's admin screen.
 3. **Workflow field references are best-effort.** Some add-on rules won't be detected.
 4. **Some extra field-usage details are Cloud-only:** fields not on any screen, not switched on for any project, or unchanged for a year.
