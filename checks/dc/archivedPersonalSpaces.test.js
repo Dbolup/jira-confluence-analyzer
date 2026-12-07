@@ -27,3 +27,18 @@ test('below the threshold stays info', async () => {
   const finding = await archivedPersonalSpaces({ db });
   assert.equal(finding.severity, 'info');
 });
+
+test('no spaces table (a Jira database): no Confluence, not applicable rather than an error', async () => {
+  for (const err of [Object.assign(new Error('relation "spaces" does not exist'), { code: '42P01' }),
+    Object.assign(new Error("Table 'jira.spaces' doesn't exist"), { code: 'ER_NO_SUCH_TABLE', errno: 1146 })]) {
+    const finding = await archivedPersonalSpaces({ db: { query: async () => { throw err; } } });
+    assert.equal(finding.value.confluence, false);
+    assert.equal(finding.severity, 'info');
+    assert.equal(finding.error, null);
+  }
+});
+
+test('other database errors still throw', async () => {
+  const db = { query: async () => { throw Object.assign(new Error('permission denied for table spaces'), { code: '42501' }); } };
+  await assert.rejects(() => archivedPersonalSpaces({ db }), /permission denied/);
+});

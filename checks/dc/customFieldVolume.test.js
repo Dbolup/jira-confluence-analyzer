@@ -9,15 +9,15 @@ function fakeDb(responses) {
   } };
 }
 
-test('reports critical at exactly the boundary ratio, same threshold as the Cloud check', async () => {
+test('a large field count stays info and is never compared with users; no user query is made', async () => {
   const db = fakeDb([
     ['FROM customfield', [{ cnt: 4000 }]],
     ['FROM issuetype', [{ cnt: 12 }]],
-    ['FROM cwd_user', [{ cnt: 800 }]],
   ]);
   const finding = await customFieldVolume({ db });
-  assert.equal(finding.severity, 'critical');
-  assert.equal(finding.value.ratio, 5);
+  assert.equal(finding.severity, 'info');
+  assert.equal(finding.recommendation, null);
+  assert.deepEqual(finding.value, { customFieldCount: 4000, issueTypeCount: 12 });
 });
 
 test('coerces Postgres-style string counts (BIGINT) to real numbers', async () => {
@@ -25,12 +25,10 @@ test('coerces Postgres-style string counts (BIGINT) to real numbers', async () =
   const db = fakeDb([
     ['FROM customfield', [{ cnt: '50' }]],
     ['FROM issuetype', [{ cnt: '5' }]],
-    ['FROM cwd_user', [{ cnt: '200' }]],
   ]);
   const finding = await customFieldVolume({ db });
   assert.equal(typeof finding.value.customFieldCount, 'number');
   assert.equal(finding.value.customFieldCount, 50);
-  assert.equal(finding.value.ratio, 0.3); // 50/200=0.25, rounded to 1 decimal by the check's own toFixed(1)
 });
 
 test('a query failure (e.g. table does not exist) throws for the registry to catch', async () => {

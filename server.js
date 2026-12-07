@@ -404,6 +404,18 @@ app.post('/api/confluence/compare-spaces', async (req, res, next) => {
   } catch(e) { next(e); }
 });
 
+// Usage-based pricing input for the UBP checks: summaries built in the browser from the customer's
+// usage exports (public/js/usageExports.js), plus allowances and prices typed into the wizard.
+// Only plain objects/finite numbers are passed on; anything else becomes null.
+function usageFromRequest(u) {
+  if (!u || typeof u !== 'object') return null;
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const nums = (o) => Object.fromEntries(Object.entries(obj(o) || {}).map(([k, v]) => [k, typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null]));
+  const automation = obj(u.automation)?.kind === 'automation' ? u.automation : null;
+  const rovo = obj(u.rovo)?.kind === 'rovo' ? u.rovo : null;
+  return { automation, rovo, allowances: nums(u.allowances), prices: nums(u.prices) };
+}
+
 // 7. Discovery — runs the check registry against a single source (Cloud, or DC on Postgres/MySQL).
 // Oracle/MSSQL discovery is a separate, not-yet-scoped follow-on (Phase 5's plan).
 app.post('/api/discovery/run', async (req, res, next) => {
@@ -420,7 +432,7 @@ app.post('/api/discovery/run', async (req, res, next) => {
       // a failure here degrades to an { error } object rather than failing the whole run,
       // same "don't let one thing take down the batch" rule the checks themselves follow.
       const [findings, jiraStats, confluenceStats] = await Promise.all([
-        runChecks('cloud', { site: source, headers, jiraBaseUrl, confluenceBaseUrl }),
+        runChecks('cloud', { site: source, headers, jiraBaseUrl, confluenceBaseUrl, usage: usageFromRequest(req.body.usage) }),
         computeJiraStatsCloud({ domain: source.domain, headers, jiraBaseUrl }).catch((e) => ({ error: e.message })),
         computeConfluenceStatsCloud({ domain: source.domain, headers, confluenceBaseUrl }).catch((e) => ({ error: e.message })),
       ]);

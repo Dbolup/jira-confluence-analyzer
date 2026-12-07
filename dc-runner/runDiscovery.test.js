@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registry } from '../checks/registry.js';
 import { runDiscoveryDc } from './runDiscovery.js';
 
 // Mirrors checks/registry.test.js's own tests — runDiscoveryDc is a thin wrapper around
@@ -9,7 +10,7 @@ import { runDiscoveryDc } from './runDiscovery.js';
 test('a db that throws on every query: findings degrade to unavailable, nothing throws', async () => {
   const db = { query: async () => { throw new Error('relation does not exist'); }, close: async () => {} };
   const result = await runDiscoveryDc({ site: { name: 'Test DC', type: 'postgres' }, db });
-  assert.equal(result.findings.length, 6);
+  assert.equal(result.findings.length, registry.filter((c) => c.dc).length);
   for (const f of result.findings) assert.equal(f.severity, 'unavailable');
   // computeJiraStatsDc degrades per-metric to null (see stats.test.js) rather than rejecting,
   // so it never hits runDiscovery's .catch() — confirm the degraded shape instead of an .error.

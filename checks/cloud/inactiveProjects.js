@@ -22,6 +22,22 @@ export default async function inactiveProjects({ headers, jiraBaseUrl }) {
     startAt += maxResults;
   }
 
+  // Projects with no issues at all (insight.totalIssueCount is 0), counted separately from "idle".
+  const empty = projects.filter((p) => p.insight?.totalIssueCount === 0);
+
+  // Archived projects are left out of the default project/search, so ask for them explicitly. A
+  // failure here keeps the real counts above and is noted in `error`, not thrown.
+  let archivedProjects = null;
+  let error = null;
+  try {
+    const ar = await fetch(`${jiraBaseUrl}/project/search?status=archived&maxResults=1`, { headers });
+    if (!ar.ok) throw new Error(`${ar.status} ${ar.statusText}`);
+    const archivedPage = await ar.json();
+    archivedProjects = archivedPage.total ?? (archivedPage.values || []).length;
+  } catch (e) {
+    error = `Archived projects could not be counted (project/search?status=archived: ${e.message}).`;
+  }
+
   const cutoff = Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000;
   const inactive = projects.filter((p) => {
     const last = p.insight?.lastIssueUpdateTime;
@@ -41,12 +57,14 @@ export default async function inactiveProjects({ headers, jiraBaseUrl }) {
       inactiveProjects: inactive.length,
       thresholdDays: INACTIVITY_DAYS,
       projects: inactive.map((p) => p.key),
+      emptyProjects: empty.length,
+      archivedProjects,
     },
-    summary: `${inactive.length} of ${projects.length} projects with no issue activity in ${INACTIVITY_DAYS}+ days`,
+    summary: `${inactive.length} of ${projects.length} projects with no issue activity in ${INACTIVITY_DAYS}+ days${empty.length ? `, ${empty.length} with no issues at all` : ''}${archivedProjects ? `, ${archivedProjects} archived` : ''}`,
     explanation:
       '180 days is a provisional line, not a confirmed Alluvium threshold. Projects with no recent activity are candidates to archive, exclude from migration scope, or confirm with the customer before spending migration effort on them.',
     recommendation:
       inactive.length > 0 ? 'Confirm with the customer which inactive projects still need to migrate.' : null,
-    error: null,
+    error,
   };
 }

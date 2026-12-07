@@ -1,15 +1,27 @@
 // PROVISIONAL — 30% archived is not a confirmed Alluvium threshold, matching the Cloud version.
+import { noConfluenceFinding } from '../noConfluence.js';
+
 const ARCHIVED_WARNING_RATIO = 0.3;
+
+// "Table doesn't exist": Postgres 42P01, MySQL ER_NO_SUCH_TABLE (errno 1146).
+const isMissingTable = (e) => e?.code === '42P01' || e?.code === 'ER_NO_SUCH_TABLE' || e?.errno === 1146;
 
 export default async function archivedPersonalSpaces({ db }) {
   // Reuses the exact query pattern already proven in /api/confluence/stats' DC branch
   // (server.js), not a new guess.
-  const [currentRows, globalRows, personalRows, archivedRows] = await Promise.all([
-    db.query("SELECT count(*) as cnt FROM spaces WHERE spacestatus = 'CURRENT' OR spacestatus IS NULL"),
-    db.query("SELECT count(*) as cnt FROM spaces WHERE spacetype = 'global' AND (spacestatus = 'CURRENT' OR spacestatus IS NULL)"),
-    db.query("SELECT count(*) as cnt FROM spaces WHERE spacetype = 'personal' AND (spacestatus = 'CURRENT' OR spacestatus IS NULL)"),
-    db.query("SELECT count(*) as cnt FROM spaces WHERE spacestatus = 'ARCHIVED'"),
-  ]);
+  let currentRows, globalRows, personalRows, archivedRows;
+  try {
+    [currentRows, globalRows, personalRows, archivedRows] = await Promise.all([
+      db.query("SELECT count(*) as cnt FROM spaces WHERE spacestatus = 'CURRENT' OR spacestatus IS NULL"),
+      db.query("SELECT count(*) as cnt FROM spaces WHERE spacetype = 'global' AND (spacestatus = 'CURRENT' OR spacestatus IS NULL)"),
+      db.query("SELECT count(*) as cnt FROM spaces WHERE spacetype = 'personal' AND (spacestatus = 'CURRENT' OR spacestatus IS NULL)"),
+      db.query("SELECT count(*) as cnt FROM spaces WHERE spacestatus = 'ARCHIVED'"),
+    ]);
+  } catch (e) {
+    // A Jira database has no Confluence `spaces` table: not applicable, not a failure.
+    if (isMissingTable(e)) return noConfluenceFinding();
+    throw e;
+  }
 
   const current = Number(currentRows[0]?.cnt ?? 0);
   const personal = Number(personalRows[0]?.cnt ?? 0);

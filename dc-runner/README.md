@@ -25,7 +25,7 @@ A single, self-contained program that runs the same discovery checks Alluvium's 
    ./dc-runner-linux-x64
    ```
 3. Answer the prompts. We recommend using a **read-only database user** if your database supports creating one.
-4. When it finishes, it prints the path to the report file it created (e.g. `discovery-report-yourcompany-2026-09-24.html`). Copy that file wherever you'd like and open it in any browser.
+4. When it finishes, it prints the path to the report file it created (named `Full Site Healthcheck - <your connection name>.html`; a rerun against the same name overwrites it). Copy that file wherever you'd like and open it in any browser.
 
 Run `./dc-runner-linux-x64 --version` to see the exact build version, or `--help` for a summary of the above.
 

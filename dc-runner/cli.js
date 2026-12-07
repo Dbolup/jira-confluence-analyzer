@@ -8,7 +8,7 @@
 // --define (see scripts/build-dc-runner.sh); the typeof guards let this file also run directly
 // with plain `node dc-runner/cli.js` during development, unbundled.
 import { openDbConnection } from '../dbConnection.js';
-import { buildReportHtml } from '../public/js/report.js';
+import { buildReportHtml, reportFileName } from '../public/js/report.js';
 import { runDiscoveryDc } from './runDiscovery.js';
 import { promptAll } from './prompts.js';
 import { explainConnectionError } from './connectionErrors.js';
@@ -19,10 +19,6 @@ const COMMIT = typeof __DC_RUNNER_COMMIT__ !== 'undefined' ? __DC_RUNNER_COMMIT_
 
 function restoreTerminal() {
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
-}
-
-function sanitizeForFilename(name) {
-  return (name || 'report').replace(/[^a-zA-Z0-9.-]/g, '_').slice(0, 60) || 'report';
 }
 
 async function main() {
@@ -66,13 +62,13 @@ async function main() {
   const bodyHtml = buildReportHtml(findings, { site: source.name, startedAt, finishedAt, jiraStats, confluenceStats }, preparedFor);
   const fullHtml = wrapAsStandaloneHtml(bodyHtml, { title: `Discovery Report — ${source.name}` });
 
-  const fileName = `discovery-report-${sanitizeForFilename(source.name)}-${finishedAt.slice(0, 10)}.html`;
+  const fileName = reportFileName(source.name, 'html');
   writeReportFile(fullHtml, fileName);
 
   const counts = findings.reduce((acc, f) => { acc[f.severity] = (acc[f.severity] || 0) + 1; return acc; }, {});
   console.log('\nDone.');
   console.log(`  critical: ${counts.critical || 0}  warning: ${counts.warning || 0}  unavailable: ${counts.unavailable || 0}  info: ${counts.info || 0}`);
-  console.log(`\nReport written to: ${process.cwd()}/${fileName}`);
+  console.log(`\nReport written to: "${process.cwd()}/${fileName}"`);
   console.log('Open it in any browser. Use your browser\'s Print → Save as PDF if you want a PDF.');
 }
 

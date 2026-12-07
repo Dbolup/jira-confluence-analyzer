@@ -1,4 +1,5 @@
 import fetch from 'node-fetch';
+import { noConfluenceFinding } from '../noConfluence.js';
 
 // PROVISIONAL — 30% archived is not a confirmed Alluvium threshold, just a reasonable line to
 // start flagging with pending real guidance.
@@ -6,6 +7,9 @@ const ARCHIVED_WARNING_RATIO = 0.3;
 
 export default async function archivedPersonalSpaces({ headers, confluenceBaseUrl }) {
   const r = await fetch(`${confluenceBaseUrl}/space?limit=500`, { headers });
+  // The Confluence URL is always <site>/wiki, so a 404 there means Confluence isn't provisioned.
+  // Auth and server errors still throw and show as "Not assessed".
+  if (r.status === 404) return noConfluenceFinding();
   if (!r.ok) throw new Error(`space ${r.status} ${r.statusText}`);
   const data = await r.json();
   const spaces = data.results || [];
