@@ -43,7 +43,7 @@ chmod +x "$OUT_DIR/$BINARY_NAME"
 
 # 5. Ship the readable source alongside the binary, so a customer's security team can review
 #    exactly what will run against their database before running the compiled binary.
-tar czf "$OUT_DIR/dc-runner-source.tar.gz" dc-runner/*.js checks stats.js dbConnection.js public/js/report.js
+tar czf "$OUT_DIR/dc-runner-source.tar.gz" dc-runner/*.js checks stats.js dbConnection.js public/js/report.js public/js/reportAssets.js public/fonts
 
 ( cd "$OUT_DIR" && sha256sum "$BINARY_NAME" "dc-runner-source.tar.gz" > SHA256SUMS )
 

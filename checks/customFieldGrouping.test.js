@@ -68,7 +68,7 @@ test('analyzeCustomFields on an empty list does not divide by zero', () => {
   assert.equal(severityFor(a), 'info');
 });
 
-test('severity: no duplicates is info; some is warning; >=10% redundant is critical (boundary inclusive)', () => {
+test('severity without usage data: no duplicates is info; some is warning; >=10% redundant is critical (boundary inclusive)', () => {
   assert.equal(severityFor({ redundant: 0, redundantShare: 0 }), 'info');
   assert.equal(severityFor({ redundant: 1, redundantShare: 0.0999 }), 'warning');
   assert.equal(severityFor({ redundant: 10, redundantShare: 0.1 }), 'critical');
@@ -87,12 +87,13 @@ test('summarizeUsage: a missing screensCount/contextsCount means 0; only parseab
     { lastUsed: { value: '2024-01-01T00:00:00Z' } },                                     // no screens/contexts, stale
     { screensCount: 0, contextsCount: 2, lastUsed: { value: 'not-a-date' } },            // unparseable -> not "known"
     { screensCount: 1, contextsCount: 1 },                                               // no lastUsed at all
-  ], now);
+  ].map((v, i) => ({ id: `cf${i}`, ...v })), now);
   assert.equal(u.total, 4);
   assert.equal(u.notOnAnyScreen, 2);
   assert.equal(u.noContexts, 1);
   assert.equal(u.usageKnown, 2);
   assert.equal(u.stale, 1);
+  assert.deepEqual(u.likelyUnusedIds, ['cf1', 'cf2']); // cf1: no screen/context + stale; cf2: no screen
 });
 
 test('buildCustomFieldFinding: no duplicates -> info, no recommendation, no duplicates table', () => {
@@ -131,8 +132,44 @@ test('buildCustomFieldFinding: usage rows appear only when usage is provided; er
   const without = buildCustomFieldFinding({ fields: [f('1', 'A')] });
   assert.ok(!without.details.tables[0].rows.some((r) => /Not on any screen/.test(r[0])));
   const withUsage = buildCustomFieldFinding({
-    fields: [f('1', 'A')], usage: { total: 1, notOnAnyScreen: 1, noContexts: 0, usageKnown: 1, stale: 1 }, error: 'partial',
+    fields: [f('1', 'A')], usage: { total: 1, notOnAnyScreen: 1, noContexts: 0, usageKnown: 1, stale: 1, likelyUnusedIds: ['1'] }, error: 'partial',
   });
   assert.ok(withUsage.details.tables[0].rows.some((r) => /Not on any screen/.test(r[0])));
   assert.equal(withUsage.error, 'partial');
+});
+
+const usageFor = (unusedIds) => ({ total: 0, notOnAnyScreen: 0, noContexts: 0, usageKnown: 0, stale: 0, likelyUnusedIds: unusedIds });
+
+test('clutter: unused fields and redundant duplicates are counted once each', () => {
+  // A x2 (1 redundant), plus fields 3 and 4 unused -> clutter 3 of 5
+  const a = analyzeCustomFields([f('1', 'A'), f('2', 'A'), f('3', 'B'), f('4', 'C'), f('5', 'D')], usageFor(['3', '4']));
+  assert.equal(a.usageAssessed, true);
+  assert.equal(a.likelyUnused, 2);
+  assert.equal(a.clutter, 3);
+});
+
+test('clutter: within a duplicate group the in-use copy survives, so a dead copy is not double-counted', () => {
+  // A x2 where copy 1 is unused: the survivor is copy 2, so clutter = {1}, not {1, 2}
+  const a = analyzeCustomFields([f('1', 'A'), f('2', 'A'), f('3', 'B')], usageFor(['1']));
+  assert.equal(a.clutter, 1);
+});
+
+test('severity with usage data: a big field set that is all in use is info, not a concern', () => {
+  const fields = Array.from({ length: 700 }, (_, i) => f(`${i}`, `Field ${i}`));
+  const out = buildCustomFieldFinding({ fields, usage: usageFor([]) });
+  assert.equal(out.severity, 'info');
+  assert.equal(out.recommendation, null);
+});
+
+test('severity with usage data: any clutter is warning; >=20% clutter is critical (boundary inclusive)', () => {
+  const fields = Array.from({ length: 10 }, (_, i) => f(`${i}`, `Field ${i}`));
+  assert.equal(buildCustomFieldFinding({ fields, usage: usageFor(['0']) }).severity, 'warning');
+  assert.equal(buildCustomFieldFinding({ fields, usage: usageFor(['0', '1']) }).severity, 'critical');
+});
+
+test('buildCustomFieldFinding: the per-field id list is not echoed back in value; duplicateGroupCount is', () => {
+  const out = buildCustomFieldFinding({ fields: [f('1', 'A'), f('2', 'A')], usage: usageFor(['1']) });
+  assert.equal(out.value.usage.likelyUnusedIds, undefined);
+  assert.equal(out.value.duplicateGroupCount, 1);
+  assert.match(out.summary, /look unused or redundant/);
 });

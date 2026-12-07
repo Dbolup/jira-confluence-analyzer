@@ -29,15 +29,31 @@ export default async function installedApps({ jiraBaseUrl, headers }) {
   });
   const scriptingAppNames = scriptingApps.map((a) => a.name || a.key);
 
+  // Confluence apps, from Confluence's own UPM. UNVERIFIED against a real site. A 404 means no
+  // Confluence (none to list); any other failure keeps the Jira result and is noted in `error`.
+  let confluenceApps = [];
+  let error = null;
+  try {
+    const cr = await fetch(`${siteBaseUrl}/wiki/rest/plugins/1.0/`, { headers: upmHeaders });
+    if (cr.ok) {
+      const cdata = await cr.json();
+      confluenceApps = (cdata.plugins || []).filter((p) => p.userInstalled === true).map((a) => a.name || a.key);
+    } else if (cr.status !== 404) {
+      error = `Confluence apps could not be listed (wiki/rest/plugins/1.0 ${cr.status} ${cr.statusText}), so only Jira apps are shown.`;
+    }
+  } catch (e) {
+    error = `Confluence apps could not be listed (${e.message}), so only Jira apps are shown.`;
+  }
+
   return {
     id: 'installed-apps',
     category: 'Apps',
     title: 'Installed Apps',
     severity: scriptingApps.length > 0 ? 'warning' : 'info',
-    value: { totalApps: apps.length, apps: appNames, scriptingApps: scriptingAppNames },
-    summary: appNames.length
+    value: { totalApps: apps.length, apps: appNames, scriptingApps: scriptingAppNames, confluenceApps },
+    summary: (appNames.length
       ? `${appNames.length} app(s) installed: ${appNames.join(', ')}`
-      : 'No customer-installed apps found.',
+      : 'No customer-installed apps found.') + (confluenceApps.length ? ` Plus ${confluenceApps.length} Confluence app(s): ${confluenceApps.join(', ')}.` : ''),
     explanation:
       scriptingApps.length > 0
         ? `Scripting app(s) detected — ${scriptingAppNames.join(', ')}. These add logic outside Jira's native configuration, so migrating them needs a manual script inventory this tool can't automate. Every other installed app is still a dependency the target instance needs, or a feature to replace. (Atlassian's own bundled system plugins are excluded — only apps the customer installed are counted.)`
@@ -46,6 +62,6 @@ export default async function installedApps({ jiraBaseUrl, headers }) {
       scriptingApps.length > 0
         ? `Inventory the scripts in ${scriptingAppNames.join(', ')} manually before migration — their logic isn't visible to this tool.`
         : null,
-    error: null,
+    error,
   };
 }

@@ -40,3 +40,18 @@ test('no spaces: does not divide by zero, stays info', async () => {
   assert.equal(finding.value.total, 0);
   assert.equal(finding.severity, 'info');
 });
+
+test('404 from the space endpoint: no Confluence on the site, not applicable rather than an error', async () => {
+  currentFetchImpl = async () => jsonResponse({}, false, 404, 'Not Found');
+  const finding = await archivedPersonalSpaces(ctx);
+  assert.equal(finding.value.confluence, false);
+  assert.equal(finding.severity, 'info');
+  assert.equal(finding.error, null);
+});
+
+test('auth and server errors still throw (shown as "Not assessed")', async () => {
+  for (const [status, text] of [[401, 'Unauthorized'], [403, 'Forbidden'], [500, 'Internal Server Error']]) {
+    currentFetchImpl = async () => jsonResponse({}, false, status, text);
+    await assert.rejects(() => archivedPersonalSpaces(ctx), new RegExp(`space ${status}`));
+  }
+});

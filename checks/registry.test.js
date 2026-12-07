@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks } from './registry.js';
+import { runChecks, registry } from './registry.js';
 
-// These exercise the real registry (5 real checks wired in), driven with contexts that make
+// These exercise the real registry (every registered check wired in), driven with contexts that make
 // every check fail in a controlled way — the point is the orchestrator's own behavior
 // (timeout/error handling, type filtering), not re-testing each check's business logic here
 // (that's what checks/cloud/*.test.js and checks/dc/*.test.js are for).
@@ -15,8 +15,10 @@ test('runChecks("cloud") with an unreachable base URL: every check degrades to u
     confluenceBaseUrl: 'http://127.0.0.1:1/wiki/rest/api',
   };
   const findings = await runChecks('cloud', ctx);
-  assert.equal(findings.length, 6, 'all 6 cloud checks should be attempted');
+  assert.equal(findings.length, registry.filter((c) => c.cloud).length, 'every cloud check should be attempted');
   for (const f of findings) {
+    // The usage-export checks make no network call without an export: they report "not provided".
+    if (f.id === 'ubp-automation' || f.id === 'ubp-rovo') { assert.equal(f.value.provided, false); continue; }
     assert.equal(f.severity, 'unavailable');
     assert.ok(f.error, `expected an error message on ${f.id}`);
     assert.equal(f.value, null);
@@ -26,7 +28,7 @@ test('runChecks("cloud") with an unreachable base URL: every check degrades to u
 test('runChecks("dc") with a db that throws on every query: every check degrades to unavailable, none crash the batch', async () => {
   const throwingDb = { query: async () => { throw new Error('relation does not exist'); } };
   const findings = await runChecks('dc', { site: { name: 'Test DC' }, db: throwingDb });
-  assert.equal(findings.length, 6, 'all 6 dc checks should be attempted');
+  assert.equal(findings.length, registry.filter((c) => c.dc).length, 'every dc check should be attempted');
   for (const f of findings) {
     assert.equal(f.severity, 'unavailable');
     assert.match(f.error, /relation does not exist/);
