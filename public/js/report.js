@@ -26,13 +26,13 @@ export const SEVERITY_LABEL = { critical: 'Critical', warning: 'Warning', info: 
 
 // Page layout. The "Service desk health" page only exists when the instance has JSM, so page
 // numbers (footers and "see page N" references) come from pageLayout(), never from constants.
-export const TOTAL_PAGES = 8; // without JSM
+export const TOTAL_PAGES = 9; // without JSM
 // `recPages` is how many pages "What We Recommend" needs (it continues onto extra pages rather
 // than cutting text). Continuation pages ('nextSteps2', …) share their section's rail number.
 export function pageLayout(hasJsm, recPages = 1, hasUbp = false, decisionPages = 1) {
   const more = Array.from({ length: Math.max(0, recPages - 1) }, (_, i) => `nextSteps${i + 2}`);
   const moreDecisions = Array.from({ length: Math.max(0, decisionPages - 1) }, (_, i) => `decisions${i + 2}`);
-  const order = ['cover', 'summary', 'nextSteps', ...more, 'jira', 'fields', 'duplicates', 'other', ...(hasJsm ? ['jsm'] : []), ...(hasUbp ? ['ubp'] : []), 'decisions', ...moreDecisions];
+  const order = ['cover', 'summary', 'nextSteps', ...more, 'jira', 'fields', 'duplicates', 'other', 'twg', ...(hasJsm ? ['jsm'] : []), ...(hasUbp ? ['ubp'] : []), 'decisions', ...moreDecisions];
   const pg = Object.fromEntries(order.map((k, i) => [k, i + 1]));
   const secByPage = [null];
   let sec = 0;
@@ -562,6 +562,8 @@ export function buildDecisionItems(findings, pg = PAGE) {
   if (ok(spaces) && (spaces.value.archived > 0 || spaces.value.personal > 0)) {
     add('Content', 'Whether <strong>archived and personal Confluence spaces</strong> are in scope');
   }
+  // Generic, not scan-based: always asked (see twgPage).
+  add('Connectors', `Which <strong>Teamwork Graph connectors</strong> are in use, and who owns each (page ${pg.twg ?? PAGE.twg})`);
   const rt = byId['jsm-request-types'];
   if (ok(rt) && flagged(rt)) add('Service desk', `Which of the <strong>overlapping request types</strong> to merge (page ${pg.jsm ?? PAGE.decisions})`);
   const stale = byId['jsm-stale-work'];
@@ -1046,6 +1048,42 @@ function otherPage(ctx) {
     <div class="adr-cards">${card(apps, 'Installed apps and plugins', appsHtml, undefined, 'wide')}${card(inactive, 'Inactive Jira projects', inactiveHtml)}${card(spaces, 'Confluence spaces', spacesHtml, ctx.noConfluence && !spaces ? 'Not applicable' : undefined)}${card(wf, 'Workflow references', wfHtml)}</div>`);
 }
 
+// Teamwork Graph: general guidance only. Nothing here comes from the scan (no query is made against
+// Teamwork Graph or the customer's connectors), and the page says so first. The text is kept to
+// what Atlassian documents (connector types, where the Connectors page is) and carries no dates,
+// prices or version numbers, which Atlassian's own pages disagree on. All static text.
+function twgPage(ctx) {
+  const types = [
+    ['Synced, organisation level', 'Yes', 'Who owns the service or admin account it runs on?'],
+    ['Synced, user level', 'No', 'Which people connected their own accounts?'],
+    ['Direct', 'Yes', 'Which tool is it, and who owns it?'],
+    ['Smart Link', 'No', 'Nothing to configure; note it exists.'],
+  ];
+  const rows = types.map(([t, admin, ask]) => `<tr><td class="name">${t}</td><td>${admin}</td><td>${ask}</td></tr>`).join('');
+  const usageRef = ctx.hasUbp ? ` The usage page (page ${ctx.pg.ubp}) shows what your exports say.` : '';
+  return page(ctx, ctx.pg.twg, { section: 'Teamwork Graph', takeaway: 'Not scanned: connectors need a manual check.' },
+    `${intro('Teamwork <em>Graph</em>', 'General guidance on the layer behind Rovo. It is here because it can affect a migration, not because the scan found anything.')}
+    <div class="adr-callout"><strong>Not scanned.</strong> This scan did not query Teamwork Graph or your connectors, so nothing on this page describes your instance.</div>
+    <div class="adr-cards">
+      <div class="adr-card"><h2 class="adr-h2">What it is</h2>
+        <p class="adr-small">Teamwork Graph is the data layer behind Rovo. It links people, work and content across Atlassian products and, through connectors, tools from other vendors.</p>
+        <p class="adr-small">Rovo search, chat and agents use it to answer with context from those sources.</p></div>
+      <div class="adr-card"><h2 class="adr-h2">Why it matters for a migration</h2>
+        <ul class="adr-dots"><li><span>Connections made to your current site may need setting up again on the new one.</span></li>
+          <li><span>Connected content has its own access rules, so test access afterwards.</span></li>
+          <li><span>Rovo use that draws on the graph uses credits, so it can affect the bill.${usageRef}</span></li></ul></div>
+    </div>
+    <table class="adr-dups"><colgroup><col style="width:34%"><col style="width:16%"><col></colgroup>
+      <thead><tr><th>Connector type</th><th>Admin setup</th><th>Worth asking</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="adr-cards">
+      <div class="adr-card"><h2 class="adr-h2">Where to look</h2>
+        <p class="adr-small">An organisation admin opens <strong>Connectors</strong> in admin.atlassian.com. The <strong>Added</strong> tab lists connectors your organisation added; <strong>Included by Atlassian</strong> lists the ones Atlassian provides. Each connector has a status icon.</p></div>
+      <div class="adr-card"><h2 class="adr-h2">Bring to planning</h2>
+        <ul class="adr-dots"><li><span>A screenshot of both Connectors tabs</span></li><li><span>The owner of each organisation-level connector</span></li>
+          <li><span>Any connectors built in-house</span></li><li><span>Whether Rovo is used today, and by whom</span></li></ul></div>
+    </div>`);
+}
+
 // One row per JSM check, in the order of Alluvium's "5 JSM checks". At most 2 examples per row.
 const JSM_SUBTITLE = {
   'jsm-request-types': 'One need, several request types',
@@ -1280,7 +1318,7 @@ export function buildReportHtml(allFindings, meta, preparedFor) {
   };
   const pages = [
     coverPage(ctx), summaryPage(ctx), ...nextStepsPages(ctx), jiraPage(ctx),
-    fieldsPage(ctx), duplicatesPage(ctx), otherPage(ctx), ...(hasJsm ? [jsmPage(ctx)] : []), ...(hasUbp ? [ubpPage(ctx)] : []), ...decisionsPages(ctx),
+    fieldsPage(ctx), duplicatesPage(ctx), otherPage(ctx), twgPage(ctx), ...(hasJsm ? [jsmPage(ctx)] : []), ...(hasUbp ? [ubpPage(ctx)] : []), ...decisionsPages(ctx),
   ];
   return `<div id="report-content"><style>${REPORT_CSS}</style>${pages.join('')}</div>`;
 }
@@ -1292,7 +1330,7 @@ let lastSite = '';
 // for downloadPDF's filename.
 export function render(findings, meta) {
   const findingsArea = document.getElementById('findings-area');
-  lastSite = meta.site || 'report';
+  lastSite = meta.site || '';
 
   if (!findings.length) {
     findingsArea.innerHTML = '<p style="color:#999">No findings returned.</p>';
@@ -1346,12 +1384,19 @@ function watchReportWidth(area) {
 //  - html2canvas keeps the browser's real window width. Overriding windowWidth shifts the crop
 //    by the capture container's centring offset and cuts the left side off every page.
 // The on-screen shadows are switched off during capture (adr-exporting).
+// "Full Site Healthcheck - <site url>.<ext>": the site's host (any http(s):// and trailing slashes
+// dropped), with characters that aren't allowed in file names replaced by "_".
+export function reportFileName(site, ext) {
+  const host = String(site ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const safe = host.replace(/[^a-zA-Z0-9.\- ]/g, '_').slice(0, 80).trim();
+  return `Full Site Healthcheck${safe ? ` - ${safe}` : ''}.${ext}`;
+}
+
 export function downloadPDF() {
   const el = document.getElementById('report-content');
   if (!el) return;
   const pages = Array.from(el.querySelectorAll('.adr-page'));
   if (!pages.length) return;
-  const safeName = lastSite.replace(/[^a-zA-Z0-9.-]/g, '_').slice(0, 60) || 'report';
   // Capture at full size: clear the on-screen fit-to-width zoom while exporting, then restore it.
   const zoom = el.style?.zoom || '';
   if (el.style) el.style.zoom = '';
@@ -1360,7 +1405,7 @@ export function downloadPDF() {
 
   let job = window.html2pdf().set({
     margin: 0,
-    filename: `discovery-report-${safeName}.pdf`,
+    filename: reportFileName(lastSite, 'pdf'),
     image: { type: 'jpeg', quality: 0.98 },
     html2canvas: { scale: 2, useCORS: true, backgroundColor: '#FFFFFF', scrollX: 0, scrollY: 0 },
     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },

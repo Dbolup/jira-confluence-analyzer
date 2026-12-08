@@ -14,7 +14,7 @@ function makeDomStub() {
 }
 
 const { el } = makeDomStub();
-const { escapeHtml, REPORT_CSS, trimWords, wrapLines, paginateSteps, paginateDecisions, fitReportToWidth, render, downloadPDF, estimateLines, fitDupRows, pageLayout, scorecardHeadline, verdict, buildDecisionItems, buildReportHtml, buildNextSteps, buildDecisions, pinApps, SEVERITY_RANK, SEVERITY_LABEL, TOTAL_PAGES } = await import('./report.js');
+const { escapeHtml, REPORT_CSS, trimWords, wrapLines, paginateSteps, paginateDecisions, fitReportToWidth, render, downloadPDF, estimateLines, fitDupRows, pageLayout, scorecardHeadline, verdict, buildDecisionItems, buildReportHtml, buildNextSteps, buildDecisions, pinApps, reportFileName, SEVERITY_RANK, SEVERITY_LABEL, TOTAL_PAGES } = await import('./report.js');
 
 test('SEVERITY_RANK orders critical > warning > unavailable > info', () => {
   assert.ok(SEVERITY_RANK.critical > SEVERITY_RANK.warning);
@@ -79,10 +79,10 @@ const signOffIndex = (pages) => pages.findIndex((p) => p.includes('Decisions and
 test('buildReportHtml: renders exactly TOTAL_PAGES A4 pages in the designed order, with its own stylesheet', () => {
   const html = buildReportHtml(all, meta, 'Acme Corp');
   const pages = pagesOf(html);
-  assert.equal(mainPages(html).length, TOTAL_PAGES, 'eight sections; What We Recommend may add continuation pages');
+  assert.equal(mainPages(html).length, TOTAL_PAGES, 'nine sections; What We Recommend may add continuation pages');
   assert.match(html, /^<div id="report-content"><style>/);
   ['Readiness scorecard', 'The <em>Bottom Line</em>', 'What We <em>Recommend</em>', 'Your Jira Setup', 'Where the <em>Custom Fields</em> Go',
-    '<em>Duplicate</em> Field Names', '<em>Beyond</em> the Fields', 'Decisions and <em>Sign-off</em>'].forEach((title, i) => {
+    '<em>Duplicate</em> Field Names', '<em>Beyond</em> the Fields', 'Teamwork <em>Graph</em>', 'Decisions and <em>Sign-off</em>'].forEach((title, i) => {
     assert.ok(mainPages(html)[i].includes(title), `section page ${i + 1} should contain "${title}"`);
   });
   assert.match(pages[1], /<p class="num">01<\/p><p class="name">Summary/, 'inner pages carry a section number in the rail');
@@ -207,18 +207,20 @@ test('buildDecisions: derived from findings, worded for the customer', () => {
   assert.ok(d.some((x) => /scripts<\/strong> in ScriptRunner/.test(x)));
   assert.ok(d.some((x) => /2 installed apps/.test(x)));
   assert.ok(d.some((x) => /archived and personal Confluence spaces/.test(x)));
-  assert.ok(d.length <= 6);
-  assert.deepEqual(buildDecisions([vol('info')]), []);
+  assert.ok(d.some((x) => /Teamwork Graph connectors<\/strong> are in use/.test(x)), 'the generic connector question is always asked');
+  assert.ok(d.length <= 7);
+  assert.equal(buildDecisions([vol('info')]).length, 1, 'only the generic Teamwork Graph question when nothing else is flagged');
 });
 
 test('sign-off page: decisions table with area, owner line and checkbox; CTA uses the contact when given', () => {
-  const withContact = pagesOf(buildReportHtml(all, { ...meta, contact: { name: 'Jane Doe', email: 'jane@example.com' } }, '')).at(-1);
-  assert.match(withContact, /class="adr-sign"/);
-  assert.match(withContact, /<td class="n">01<\/td><td class="d">Which of the <strong>52 inactive projects<\/strong> still need to migrate<span class="area">Projects<\/span>/);
-  assert.match(withContact, /<span class="owner"><\/span><\/td><td class="c"><span class="box"><\/span>/);
+  const contactPages = pagesOf(buildReportHtml(all, { ...meta, contact: { name: 'Jane Doe', email: 'jane@example.com' } }, ''));
+  const withContact = contactPages.at(-1);
+  assert.match(contactPages[signOffIndex(contactPages)], /class="adr-sign"/);
+  assert.match(contactPages[signOffIndex(contactPages)], /<td class="n">01<\/td><td class="d">Which of the <strong>52 inactive projects<\/strong> still need to migrate<span class="area">Projects<\/span>/);
+  assert.match(contactPages[signOffIndex(contactPages)], /<span class="owner"><\/span><\/td><td class="c"><span class="box"><\/span>/);
   assert.match(withContact, /Jane Doe · jane@example.com/);
   assert.match(withContact, /href="mailto:jane@example.com\?subject=/);
-  assert.match(withContact, /Your six answers unlock an accurate plan\./);
+  assert.match(withContact, /Your seven answers unlock an accurate plan\./);
   const generic = pagesOf(buildReportHtml(all, meta, '')).at(-1);
   assert.match(generic, /Contact your Alluvium representative/);
   assert.doesNotMatch(generic, /mailto:/);
@@ -228,7 +230,7 @@ test('sign-off page: decisions table with area, owner line and checkbox; CTA use
 
 test('buildDecisionItems: every decision carries its area', () => {
   const items = buildDecisionItems(all);
-  assert.deepEqual([...new Set(items.map((d) => d.area))], ['Projects', 'Fields', 'Apps', 'Content']);
+  assert.deepEqual([...new Set(items.map((d) => d.area))], ['Projects', 'Fields', 'Apps', 'Content', 'Connectors']);
 });
 
 test('final page: checks that could not run are named with their reason', () => {
@@ -306,6 +308,7 @@ test('downloadPDF(): one PDF page per report page, never a windowWidth override 
   const opts = calls.find((c) => c[0] === 'set')[1];
   assert.equal(opts.html2canvas.windowWidth, undefined);
   assert.equal(opts.margin, 0);
+  assert.equal(opts.filename, 'Full Site Healthcheck - acme.atlassian.net.pdf');
   assert.deepEqual(calls.filter((c) => c[0] === 'from').map((c) => c[1]), ['p1', 'p2', 'p3']);
   assert.equal(calls.filter((c) => c[0] === 'addPage').length, 2);
   assert.equal(calls.at(-1)[0], 'save');
@@ -331,7 +334,7 @@ const jsmFindings = () => [
 test('no JSM on the instance: no service-desk page, and the "no JSM" findings appear nowhere', () => {
   const html = buildReportHtml([...all, ...jsmIds.map(noJsmFinding)], meta, '');
   const pages = pagesOf(html);
-  assert.equal(mainPages(html).length, 8);
+  assert.equal(mainPages(html).length, 9);
   const visible = html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/data:[^"]+/g, '');
   assert.doesNotMatch(visible, /Service Desk|Repeat requests|No Jira Service Management|JSM/);
   assert.equal(pages[0].split('class="adr-score"').length - 1, 6, 'scorecard ignores them');
@@ -341,12 +344,12 @@ test('JSM present: a service-desk page sits before the decisions page, and every
   const html = buildReportHtml([...all, ...jsmFindings()], meta, '');
   const pages = pagesOf(html);
   const total = pages.length;
-  assert.equal(mainPages(html).length, 9, 'nine sections with JSM');
+  assert.equal(mainPages(html).length, 10, 'ten sections with JSM');
   const jsmIndex = pages.findIndex((p) => p.includes('Service Desk <em>Health'));
   const sign = signOffIndex(pages);
   assert.equal(jsmIndex, sign - 1, 'just before Decisions and Sign-off');
   assert.match(pages[jsmIndex], new RegExp(`<b>${jsmIndex + 1} / ${total}</b>`));
-  assert.match(pages[jsmIndex], /<p class="num">07<\/p><p class="name">Service desk/, 'section numbers ignore continuation pages');
+  assert.match(pages[jsmIndex], /<p class="num">08<\/p><p class="name">Service desk/, 'section numbers ignore continuation pages');
   assert.match(pages.at(-1), /Decisions and <em>Sign-off/);
   assert.match(pages.at(-1), new RegExp(`<b>${total} / ${total}</b>`));
   assert.match(html, new RegExp(`Your answers on page ${sign + 1}`), 'points at the first sign-off page');
@@ -363,7 +366,7 @@ test('JSM: flagged findings feed the next steps (Service desk optimisation) and 
   assert.ok(sd);
   assert.match(sd.why, /60% of requests skip the portal/);
   const decisions = buildDecisions(jsmFindings(), pageLayout(true).pg);
-  assert.ok(decisions.some((x) => /overlapping request types<\/strong> to merge \(page 8\)/.test(x)));
+  assert.ok(decisions.some((x) => /overlapping request types<\/strong> to merge \(page 9\)/.test(x)));
   assert.ok(decisions.some((x) => /20 stale requests/.test(x)));
 });
 
@@ -574,4 +577,40 @@ test('Beyond the Fields: a long Jira-only list is split into two columns and cap
   assert.doesNotMatch(other, /App 13/);
   assert.match(other, /and 3 more/);
   assert.doesNotMatch(other, /<h3>/, 'no Jira/Confluence headings without Confluence apps');
+});
+
+test('reportFileName: "Full Site Healthcheck - <site url>", host only, with unsafe characters replaced', () => {
+  assert.equal(reportFileName('acme.atlassian.net', 'pdf'), 'Full Site Healthcheck - acme.atlassian.net.pdf');
+  assert.equal(reportFileName('https://acme.atlassian.net/', 'pdf'), 'Full Site Healthcheck - acme.atlassian.net.pdf');
+  assert.equal(reportFileName('Acme DC (prod): jira/1', 'html'), 'Full Site Healthcheck - Acme DC _prod__ jira_1.html');
+  assert.equal(reportFileName('', 'pdf'), 'Full Site Healthcheck.pdf');
+  assert.equal(reportFileName(undefined, 'html'), 'Full Site Healthcheck.html');
+});
+
+test('Teamwork Graph page: always present, says up front it was not scanned, no severity, and carries no dates or prices', () => {
+  const html = buildReportHtml(all, meta, '');
+  const twg = pageWith(html, 'Teamwork <em>Graph</em></h1>');
+  assert.ok(twg, 'page exists in a report with no related findings');
+  assert.match(twg, /Not scanned\.<\/strong> This scan did not query Teamwork Graph or your connectors/);
+  for (const t of ['Synced, organisation level', 'Synced, user level', 'Direct', 'Smart Link']) assert.ok(twg.includes(t), t);
+  assert.match(twg, /Connectors<\/strong> in admin\.atlassian\.com/);
+  assert.doesNotMatch(twg, /adr-sev/, 'it is guidance, not a finding: no severity mark');
+  assert.doesNotMatch(twg, /\$\d|20\d\d|\d+\.\d+\.\d+/, 'no prices, dates or version numbers');
+  assert.match(twg, /<p class="name">Teamwork Graph<\/p>/);
+  // Not part of the scorecard or the Bottom Line.
+  assert.doesNotMatch(pagesOf(html)[0], /Teamwork Graph/);
+  assert.doesNotMatch(pagesOf(html)[1], /Teamwork Graph/);
+  // Sits right after Beyond the Fields and before the sign-off page; footer numbers follow the layout.
+  const pages = pagesOf(html);
+  const idx = pages.findIndex((p) => p.includes('Teamwork <em>Graph</em></h1>'));
+  assert.ok(pages[idx - 1].includes('<em>Beyond</em> the Fields'));
+  assert.equal(idx, signOffIndex(pages) - 1);
+  assert.match(twg, new RegExp(`<b>${idx + 1} / ${pages.length}</b>`));
+});
+
+test('Teamwork Graph page: points at the usage page only when there is one, and the decision names the page', () => {
+  const noUsage = pageWith(buildReportHtml(all, meta, ''), 'Teamwork <em>Graph</em></h1>');
+  assert.doesNotMatch(noUsage, /The usage page/);
+  const pg = pageLayout(false, 1, true).pg;
+  assert.ok(buildDecisions(all, pg).some((x) => new RegExp(`in use, and who owns each \\(page ${pg.twg}\\)`).test(x)));
 });
